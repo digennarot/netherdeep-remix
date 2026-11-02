@@ -2225,6 +2225,8 @@ const MAP_PIN_ICONS = { book: "icons/svg/book.svg", remix: "icons/svg/sun.svg" }
 const MAP_REGION_COLORS = { passage: "#2aa7d6", hazard: "#d6332a" };
 // Sopra questa oscurità la luce globale si spegne da sola: le varianti notturne non vanno toccate a mano.
 const MAP_GLOBAL_LIGHT_MAX = 0.3;
+// Una luce della battle map è spenta nella variante «v» se ne ha un'altra («variant») o se «v» è tra le sue «offIn».
+const mapLightOff = ({ variant, offIn }, v) => variant ? variant !== v : !!offIn?.includes(v);
 
 /** Titoli dei diari del libro (non di quelli del remix) indicizzati per slug: le pagine che li hanno, in ordine. */
 function bookHeadings() {
@@ -2306,11 +2308,11 @@ async function importMapScene(data, scene, folder, headings, missing) {
   const levels = await syncMapLevels(scene, data.levels);
   const flags = { [MODULE_ID]: { [MAP_FLAG]: true } };
   const walls = data.levels.flatMap((l, i) => l.walls.map(w => ({ ...w, levels: [levels[i].id], flags })));
-  // Luci legate a una variante: accese solo con quella (applyMapVariant le scambia).
-  const lights = data.levels.flatMap((l, i) => l.lights.map(({ variant, ...light }) => ({
+  // Luci legate a una variante: accese solo con quella; «off_in»: spente solo in quelle (applyMapVariant le scambia).
+  const lights = data.levels.flatMap((l, i) => l.lights.map(({ variant, off_in: offIn, ...light }) => ({
     ...light, elevation: l.elevation.bottom, levels: [levels[i].id],
-    hidden: !!variant && (variant !== firstVariant),
-    flags: variant ? { [MODULE_ID]: { ...flags[MODULE_ID], variant } } : flags
+    hidden: mapLightOff({ variant, offIn }, firstVariant),
+    flags: { [MODULE_ID]: { ...flags[MODULE_ID], ...(variant && { variant }), ...(offIn && { offIn }) } }
   })));
   // I pin stanno sul livello di partenza: senza, Foundry li mostra su tutti i piani.
   const start = data.start ?? 0;
@@ -2443,12 +2445,13 @@ async function applyMapVariant(name, scene = canvas.scene) {
   const variant = scene?.getFlag(MODULE_ID, "variants")?.find(v => v.name === name);
   if ( !variant ) return ui.notifications.warn(`La scena non ha la variante «${name}».`);
   // Luci e buio prima dello sfondo: cambiare lo sfondo ricarica il canvas.
-  // Si toccano solo le luci della variante uscente e di quella entrante: le altre spente a mano restano spente.
+  // Si toccano solo le luci che cambiano stato tra la variante uscente e quella entrante: le altre spente a mano
+  // restano spente.
   const previous = scene.getFlag(MODULE_ID, "variant");
   const lights = scene.lights.contents.flatMap(l => {
-    const own = l.getFlag(MODULE_ID, "variant");
-    const hidden = own !== name;
-    return own && (own === name || own === previous) && (hidden !== l.hidden) ? [{ _id: l.id, hidden }] : [];
+    const tags = l.flags[MODULE_ID] ?? {};
+    const hidden = mapLightOff(tags, name);
+    return (hidden !== mapLightOff(tags, previous)) && (hidden !== l.hidden) ? [{ _id: l.id, hidden }] : [];
   });
   await Promise.all([
     lights.length ? scene.updateEmbeddedDocuments("AmbientLight", lights) : null,
