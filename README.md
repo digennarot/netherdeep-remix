@@ -10,7 +10,7 @@ In Foundry: **Moduli aggiuntivi → Installa modulo**, incolla questo URL nel ca
 https://github.com/digennarot/netherdeep-remix/releases/latest/download/module.json
 ```
 
-Attiva il modulo nel mondo. Al primo avvio il GM trova le macro nella cartella «Remix Netherdeep»: le macro «crea diario blocco N» generano i diari e le tabelle di ciascun blocco. Da lì in poi, a ogni avvio i diari già creati ricevono da soli i testi e le pagine nuove del modulo (le pagine modificate a mano non si toccano) e l'Emerald Grotto, il Betrayers' Rise, le strade di Ank'Harel, Cael Morrow, il Netherdeep e il Cuore della Disperazione vengono tarati una volta per quattro personaggi.
+Attiva il modulo nel mondo. Al primo avvio il GM trova le macro nella cartella «Remix Netherdeep»: la macro «Remix: crea un diario» genera i diari e le tabelle del blocco che scegli. Da lì in poi, a ogni avvio i diari già creati ricevono da soli i testi e le pagine nuove del modulo (le pagine modificate a mano non si toccano) e l'Emerald Grotto, il Betrayers' Rise, le strade di Ank'Harel, Cael Morrow, il Netherdeep e il Cuore della Disperazione vengono tarati una volta per quattro personaggi.
 
 ## Contenuto
 
@@ -23,5 +23,11 @@ Attiva il modulo nel mondo. Al primo avvio il GM trova le macro nella cartella �
 7. Cael Morrow come mappa a punti subacquea
 8. Missioni di fazione con orologi
 9. Netherdeep: ricordi fuori ordine, rivali al finale, epiloghi
+
+## Limiti
+
+I diari, la taratura delle scene e alcune macro riconoscono pagine, attori, tabelle e scene dell'avventura dai loro id, che vengono da una precisa importazione (convertita da Roll20). Con un'altra copia dell'avventura i testi e le macro restano utilizzabili, ma molti collegamenti verso il libro non si aprono e la taratura automatica non fa niente.
+
+La macro «Mappe: importa un capitolo» legge cataloghi preparati con uno script (`mappack.py`) che non è incluso: senza quei file avvisa e non crea scene.
 
 Serve l'avventura ufficiale *Critical Role: Call of the Netherdeep* (Wizards of the Coast); il modulo non la sostituisce.

@@ -16,7 +16,7 @@ await import("../scripts/main.mjs");
 const { tuneGrotto } = modules.get(ID).api;
 
 function fakeScene(tokens) {
-  return { tokens, deleteEmbeddedDocuments: async (type, ids) => {
+  return { tokens, getFlag: () => undefined, deleteEmbeddedDocuments: async (type, ids) => {
     assert.equal(type, "Token");
     for ( const id of ids ) tokens.splice(tokens.findIndex(t => t.id === id), 1);
   } };
@@ -50,6 +50,26 @@ for ( const [value, tuned, expected] of [[126, undefined, 75], [40, undefined, 4
   await autoTuneGrotto();
   assert.equal(token.actor.changes?.["system.attributes.hp.value"] ?? null, expected);
   assert.equal(token.flags.tuned, true);
+}
+
+// All'avvio Irvan esce solo se è ancora nascosto e lo squalo è illeso: a scontro iniziato resta.
+// Una scena bloccata dal GM non si tocca.
+for ( const [value, hidden, locked, left] of [[126, true, false, 1], [126, false, false, 2], [40, true, false, 2], [126, true, true, 2]] ) {
+  const token = auto(value);
+  const scene = game.scenes.get("MGIxNjhiNDE3ZDc4");
+  scene.getFlag = (_, k) => (k === "locked") && locked;
+  scene.tokens.push({ id: "i", actorId: "MWY1NDI5OGJlMTRm", hidden });
+  await autoTuneGrotto();
+  assert.equal(scene.tokens.length, left);
+  assert.equal(token.actor.changes === null, locked);
+}
+{
+  const tokens = [{ id: "MjExN2ZlNzFjYTQx", name: "Teschio", hidden: true }];
+  const flags = { locked: true };
+  game.scenes = new Map([["YjBjZjVkMTJmNGU4", { ...fakeScene(tokens), getFlag: (_, k) => flags[k], async setFlag(_, k, v) { flags[k] = v; } }]]);
+  await modules.get(ID).api.autoTuneScenes();
+  assert.equal(tokens.length, 1, "scena bloccata: il token resta");
+  assert.equal(flags.tuned, undefined, "si tara quando viene sbloccata");
 }
 
 // Betrayers' Rise: via i token di troppo ancora nascosti, una volta sola.

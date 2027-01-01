@@ -213,7 +213,7 @@ async function promptRuidium(actor) {
     ok: { label: "Usa il ruidium" }
   });
   if ( !data ) return null;
-  return useRuidium(actor, { mode: data.mode, spellLevel: Number(data.spellLevel), dc: Number(data.dc) });
+  return useRuidium(actor, { mode: data.mode, spellLevel: Number(data.spellLevel), dc: Number(data.dc) || DEFAULT_DC });
 }
 
 /* -------------------------------------------- */
@@ -593,8 +593,8 @@ async function drawText(tableId, { mode } = {}) {
   return result.description;
 }
 
-/** Come rimediare quando manca un pezzo di un blocco: rilanciare la macro del suo diario. */
-const rebuildHint = block => `lancia «Remix: crea il diario del blocco ${block}».`;
+/** Come rimediare quando manca un pezzo di un blocco: rifare il suo diario. */
+const rebuildHint = block => `lancia «Remix: crea un diario» e scegli «Remix: blocco ${block}».`;
 
 /** Il testo da mostrare quando manca una tabella del modulo. */
 function missingTable(name, block) {
@@ -694,7 +694,6 @@ async function promptRiseCrossing() {
 
 const CAEL_TABLE = "REMIXCAELINCONT1";
 const TRACES_TABLE = "REMIXCAELTRACCE1";
-const CAEL_JOURNAL = "Remix: blocco 7";
 const CAEL_PAGE = "Mappa a punti di Cael Morrow";
 
 /** Livelli di allerta dell'Allegiance (pagina «Accesso a Cael Morrow e sicurezza»). */
@@ -1232,21 +1231,6 @@ async function clocksReport({ players = false } = {}) {
   });
 }
 
-/** Fa avanzare (o tornare indietro) un orologio; se si riempie, il GM riceve che cosa succede. */
-async function advanceClock(id, delta = 1) {
-  if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può far avanzare gli orologi delle fazioni.");
-  const { clock, filled } = await queued("factions", async () => {
-    const state = getFactionState();
-    const clock = state.clocks.find(c => c.id === id);
-    if ( !clock ) throw new Error(`${MODULE_ID} | orologio sconosciuto: ${id}`);
-    const filled = tickClock(clock, delta);
-    await setFactionState(state);
-    return { clock, filled };
-  });
-  if ( filled ) await whisperFullClocks([clock]);
-  return clock;
-}
-
 /**
  * Il turno delle fazioni: per ciascuna una mossa pescata dalla tabella del luogo e uno spicchio in più
  * a uno dei suoi orologi aperti. Gli orologi delle contese dell'altro luogo restano fermi.
@@ -1321,8 +1305,6 @@ async function promptFactionClocks() {
   const list = await contests();
   const joinable = current => [selectOption("", "nessuna", current), ...JOINABLE.map(k => selectOption(k, CLOCK_OWNERS[k][0], current))].join("");
   const owners = current => Object.entries(CLOCK_OWNERS).map(([k, [, , short]]) => selectOption(k, short, current)).join("");
-  // Finché il GM non sceglie, ai rivali si propone la fazione del libro.
-  const rivals = state.rivals || bookRivals(state.party);
   const rows = state.clocks.map(c => `<tr>
       <td>${clockDial(c, 28)}</td>
       <td style="width:100%"><input type="text" name="clock.${c.id}.name" value="${esc(c.name)}" style="width:100%"></td>
@@ -1341,7 +1323,8 @@ async function promptFactionClocks() {
     content: `<div style="max-height:600px;overflow-y:auto">
       <fieldset><legend>Chi sta con chi</legend>
         <div class="form-group"><label>I personaggi</label><div class="form-fields"><select name="party">${joinable(state.party)}</select></div></div>
-        <div class="form-group"><label>I rivali</label><div class="form-fields"><select name="rivals">${joinable(rivals)}${selectOption("split", "divisi tra due fazioni", rivals)}</select></div></div>
+        <div class="form-group"><label>I rivali</label><div class="form-fields"><select name="rivals">${joinable(state.rivals)}${selectOption("split", "divisi tra due fazioni", state.rivals)}</select></div></div>
+        ${state.party ? "" : '<p class="hint">Quando scegli la fazione dei personaggi, se lasci i rivali su «nessuna» entrano in quella prevista dal libro. Dopo, la tua scelta resta.</p>'}
       </fieldset>
       ${rows ? `<fieldset><legend>Orologi</legend><table>
         <thead><tr><th></th><th>Nome</th><th>Di chi</th><th>Spicchi</th><th>Visibile</th><th>Togli</th></tr></thead>
@@ -1390,7 +1373,9 @@ async function promptFactionClocks() {
     const newName = String(form.newName ?? "").trim();
     if ( newName ) clocks.push(newClock({ name: newName, owner: form.newOwner in CLOCK_OWNERS ? form.newOwner : "party",
       size: clockSize(form.newSize, 6) }));
-    await setFactionState({ party: form.party ?? "", rivals: form.rivals ?? "", clocks });
+    // La fazione del libro si propone una volta sola, quando i personaggi scelgono la loro: poi «nessuna» resta nessuna.
+    const rivals = form.rivals || (state.party ? "" : bookRivals(form.party));
+    await setFactionState({ party: form.party ?? "", rivals, clocks });
   });
   await whisperFullClocks(filled);
   await clocksReport();
@@ -2061,14 +2046,15 @@ async function syncJournals() {
     const updates = [];
     const creates = [];
     let sort = Math.max(0, ...entry.pages.map(p => p.sort));
-    for ( const def of pages ) {
+    const texts = await Promise.all(pages.map(([, file]) => fetchText(`journal/${file}`)));
+    for ( const [i, def] of pages.entries() ) {
       const [pageName, file] = def;
       if ( file in DYNAMIC_PAGES ) continue;
       // Le pagine più vecchie non hanno il flag file: si riconoscono dal nome.
       const page = entry.pages.find(p => p.getFlag(MODULE_ID, "file") === file)
         ?? entry.pages.find(p => !p.getFlag(MODULE_ID, "file") && (p.name === pageName));
       if ( !page && known.includes(file) ) continue;
-      const content = await fetchText(`journal/${file}`);
+      const content = texts[i];
       if ( !page ) {
         creates.push(pageData(def, content, sort += CONST.SORT_INTEGER_DENSITY));
         continue;
@@ -2096,7 +2082,7 @@ async function syncJournals() {
 
 /**
  * Crea il diario di un blocco con le pagine HTML del modulo, oppure lo aggiorna se esiste già.
- * Aggiornare tiene l'id del diario (i link restano validi) ma sostituisce le pagine.
+ * Aggiornare tiene l'id del diario (i link restano validi) ma sostituisce le pagine del modulo.
  * @param {string} name                               Nome del diario.
  * @param {Array<[string, string, string]>} [pages]   Come in JOURNALS, da cui si prendono se mancano.
  * @param {object} [options]
@@ -2109,7 +2095,8 @@ async function createJournal(name, pages = JOURNALS[name].pages, { tables } = JO
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: name },
       content: `<p>Il diario «${name}» esiste già. Lo aggiorno con il testo del modulo?</p>
-        <p>Le modifiche fatte a mano alle sue pagine andranno perse.</p>`
+        <p>Le modifiche fatte a mano alle pagine del modulo andranno perse; le pagine aggiunte da te restano.</p>
+        ${tables ? "<p>Anche le tabelle casuali del blocco tornano alla versione del modulo.</p>" : ""}`
     });
     if ( !ok ) return existing;
   }
@@ -2148,9 +2135,23 @@ async function createJournal(name, pages = JOURNALS[name].pages, { tables } = JO
   return entry;
 }
 
+/** Finestra per scegliere quale diario del modulo creare o aggiornare. */
+async function promptCreateJournal() {
+  if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può creare il diario.");
+  const choices = Object.fromEntries(Object.entries(JOURNALS).map(([name, { pages }]) => [name, `${name} · ${pages[0][0]}`]));
+  const data = await foundry.applications.api.DialogV2.input({
+    window: { title: "Crea o aggiorna un diario" },
+    content: `<div class="form-group"><label>Diario</label>
+      <div class="form-fields"><select name="name">${selectOptions(choices)}</select></div></div>`,
+    ok: { label: "Crea il diario" }
+  });
+  if ( data ) return createJournal(data.name);
+}
+
 /**
  * Aggiorna sul posto le pagine già presenti, così i link @UUID alle pagine restano validi: abbina prima per file,
- * poi per nome (pagine create prima che il modulo segnasse il file); crea le mancanti e cancella le altre.
+ * poi per nome (pagine create prima che il modulo segnasse il file); crea le mancanti e cancella quelle del modulo che
+ * non servono più. Le pagine aggiunte dal GM e le copie che ha fatto restano.
  */
 async function updateJournalPages(entry, data, entryChanges) {
   const free = entry.pages.filter(p => p.type === "text");
@@ -2162,7 +2163,11 @@ async function updateJournalPages(entry, data, entryChanges) {
   data.forEach((d, i) => matched[i] ??= claim(p => p.name === d.name));
   const updates = data.flatMap(({ type, ...changes }, i) => (matched[i] ? [{ _id: matched[i].id, ...changes }] : []));
   const creates = data.filter((d, i) => !matched[i]);
-  const leftovers = entry.pages.filter(p => !matched.includes(p)).map(p => p.id);
+  const files = new Set(data.map(d => d.flags[MODULE_ID].file));
+  const leftovers = entry.pages.filter(p => {
+    const file = p.getFlag(MODULE_ID, "file");
+    return file && !files.has(file);
+  }).map(p => p.id);
   if ( leftovers.length ) await entry.deleteEmbeddedDocuments("JournalEntryPage", leftovers);
   if ( updates.length ) await entry.updateEmbeddedDocuments("JournalEntryPage", updates);
   if ( creates.length ) await entry.createEmbeddedDocuments("JournalEntryPage", creates);
@@ -2245,7 +2250,7 @@ const ENCOUNTER_RADIUS = 8;
 
 /**
  * Macro «Attiva incontro»: usa i token selezionati; senza selezione chiede di cliccare il centro dell'area
- * e prende i token nascosti entro il raggio scelto.
+ * e prende i token nascosti di quel piano entro il raggio scelto.
  */
 async function promptActivateEncounter() {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può attivare un incontro.");
@@ -2272,11 +2277,11 @@ async function promptActivateEncounter() {
     if ( !point ) return;
     const radius = (Number(data.radius) || ENCOUNTER_RADIUS) * canvas.grid.size;
     tokens = canvas.scene.tokens.filter(t => {
-      if ( !t.hidden ) return false;
+      if ( !t.hidden || (t.level !== canvas.level.id) ) return false; // solo il piano che il GM sta guardando
       const c = t.getCenterPoint();
       return Math.hypot(c.x - point.x, c.y - point.y) <= radius;
     });
-    if ( !tokens.length ) return ui.notifications.warn("Nessun token nascosto in quel raggio.");
+    if ( !tokens.length ) return ui.notifications.warn("Nessun token nascosto in quel raggio, su questo piano.");
     canvas.tokens.releaseAll();
     for ( const t of tokens ) t.object?.control({ releaseOthers: false });
   }
@@ -2749,6 +2754,16 @@ function homebrewActorData(m, base) {
 async function importHomebrewActors() {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può creare gli attori.");
   const catalog = JSON.parse(await fetchText("journal/mostri-homebrew.json"));
+  const existing = new Map(catalog.map(m => [m.key, game.actors.find(a => a.getFlag(MODULE_ID, HOMEBREW_FLAG) === m.key)]));
+  const redo = [...existing.values()].filter(Boolean).map(a => esc(a.name));
+  if ( redo.length ) {
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Mostri homebrew" },
+      content: `<p>Questi attori esistono già: ${redo.join(", ")}. Li rifaccio?</p>
+        <p>Le modifiche alle loro schede e gli oggetti aggiunti andranno persi.</p>`
+    });
+    if ( !ok ) return;
+  }
   const folder = await moduleFolder("Actor");
   const created = [];
   for ( const m of catalog ) {
@@ -2756,7 +2771,7 @@ async function importHomebrewActors() {
     if ( m.base && !base ) ui.notifications.warn(`Non trovo l'attore del libro «${m.base}»: «${m.name}» resta senza ritratto.`);
     const { flags, ...data } = homebrewActorData(m, base);
     const items = m.items.map(entry => homebrewItem(entry, data.img));
-    const actor = game.actors.find(a => a.getFlag(MODULE_ID, HOMEBREW_FLAG) === m.key);
+    const actor = existing.get(m.key);
     if ( !actor ) {
       created.push(await Actor.implementation.create({ ...data, flags, folder: folder.id, items }));
       continue;
@@ -2816,13 +2831,15 @@ async function tuneGrotto({ hp = 75, benchIrvan = true } = {}, scene = canvas.sc
   await whisperGM(`<h3>Emerald Grotto: taratura</h3><p>Squalo lunare: ${hp} punti ferita, morso 2d10 + 6.${irvan.length ? " Irvan è fuori dalla grotta." : ""}</p>`);
 }
 
-/** All'avvio tara la grotta una volta sola (flag tuned sul token): dopo, le scelte del GM restano. Uno squalo già ferito tiene i suoi PF. */
+/** All'avvio tara la grotta una volta sola (flag tuned sul token): dopo, le scelte del GM restano. A scontro iniziato (squalo ferito o Irvan visibile) lo squalo tiene i suoi PF se è ferito e Irvan resta. */
 async function autoTuneGrotto() {
   const scene = game.scenes.get(GROTTO_SCENE);
   const shark = scene?.tokens.find(t => t.actor && (t.actorId === GROTTO_SHARK));
-  if ( !shark || shark.getFlag(MODULE_ID, "tuned") ) return;
+  if ( !shark || shark.getFlag(MODULE_ID, "tuned") || scene.getFlag(MODULE_ID, "locked") ) return;
   const { value, max } = shark.actor.system.attributes.hp;
-  await tuneGrotto({ hp: value < max ? value : 75 }, scene);
+  const wounded = value < max;
+  const benchIrvan = !wounded && !scene.tokens.some(t => (t.actorId === GROTTO_IRVAN) && !t.hidden);
+  await tuneGrotto({ hp: wounded ? value : 75, benchIrvan }, scene);
   await shark.setFlag(MODULE_ID, "tuned", true);
 }
 
@@ -2852,7 +2869,7 @@ const SCENE_TUNING = {
 async function autoTuneScenes() {
   for ( const [id, { remove = [], hp = {}, visible = false }] of Object.entries(SCENE_TUNING) ) {
     const scene = game.scenes.get(id);
-    if ( !scene || scene.getFlag(MODULE_ID, "tuned") ) continue;
+    if ( !scene || scene.getFlag(MODULE_ID, "tuned") || scene.getFlag(MODULE_ID, "locked") ) continue;
     const all = visible && !scene.tokens.some(t => t.actor?.hasPlayerOwner);
     const untouched = scene.tokens.filter(t => all || t.hidden);
     const extras = untouched.filter(t => remove.includes(t.id));
@@ -2891,38 +2908,29 @@ const MACROS = [
   ["Ruidium: usa", "01-usa-ruidium.js", "icons/commodities/gems/gem-faceted-rough-red.webp"],
   ["Ruidium: tiro contro la corruzione", "02-tiro-corruzione.js", "icons/magic/unholy/orb-glowing-purple.webp"],
   ["Ruidium: crea l'oggetto", "03-crea-ruidium.js", "icons/commodities/gems/gem-cluster-red.webp"],
-  ["Remix: crea il diario del blocco 1", "04-crea-diario-blocco1.js", "icons/sundries/books/book-red-exclamation.webp"],
-  ["Remix: crea il diario del blocco 2", "05-crea-diario-blocco2.js", "icons/sundries/books/book-turquoise-moon.webp"],
+  ["Remix: crea un diario", "04-crea-diario.js", "icons/sundries/books/book-red-exclamation.webp"],
   ["Grande finale: lotteria", "06-lotteria-finale.js", "icons/sundries/gaming/gaming-set-chips.webp"],
   ["Occhio di Smeraldo: l'annuncio", "07-annuncio-occhio.js", "icons/commodities/gems/gem-faceted-large-green.webp"],
-  ["Remix: crea il diario del blocco 3", "08-crea-diario-blocco3.js", "icons/sundries/books/book-open-turquoise.webp"],
   ["Visione dell'Apotheon", "09-visione-apotheon.js", "icons/magic/perception/eye-ringed-glow-angry-red.webp"],
-  ["Remix: crea il diario del blocco 4", "10-crea-diario-blocco4.js", "icons/sundries/books/book-worn-brown-grey.webp"],
   ["Studiosi: dove sono adesso?", "11-studiosi-dove.js", "icons/tools/navigation/map-marked-blue.webp"],
   ["Studiosi: atteggiamenti", "12-studiosi-atteggiamenti.js", "icons/skills/social/diplomacy-handshake.webp"],
   ["Studiosi: il colpo al Gioiello", "13-studiosi-colpo.js", "icons/skills/social/theft-pickpocket-bribery-brown.webp"],
-  ["Remix: crea il diario del blocco 5", "14-crea-diario-blocco5.js", "icons/sundries/books/book-embossed-blue.webp"],
   ["Betrayers' Rise: i rivali", "15-rise-rivali.js", "icons/environment/settlement/temple-night.webp"],
-  ["Remix: crea il diario del blocco 6", "16-crea-diario-blocco6.js", "icons/sundries/books/book-black-grey.webp"],
   ["Betrayers' Rise: la traversata", "17-rise-traversata.js", "icons/environment/wilderness/cave-entrance-rocky.webp"],
   ["Cael Morrow: viaggio", "18-cael-viaggio.js", "icons/creatures/fish/fish-marlin-swordfight-blue.webp"],
   ["Cael Morrow: fazioni e allerta", "19-cael-fazioni.js", "icons/tools/navigation/map-chart-tan.webp"],
-  ["Remix: crea il diario del blocco 7", "20-crea-diario-blocco7.js", "icons/sundries/books/book-eye-purple.webp"],
   ["Fazioni: orologi e contese", "21-fazioni-orologi.js", "icons/magic/time/clock-analog-gray.webp"],
   ["Fazioni: il turno delle fazioni", "22-fazioni-turno.js", "icons/magic/time/day-night-sunset-sunrise.webp"],
-  ["Remix: crea il diario del blocco 8", "23-crea-diario-blocco8.js", "icons/sundries/books/book-embossed-gold-red.webp"],
   ["Netherdeep: un ricordo", "24-netherdeep-ricordo.js", "icons/magic/perception/silhouette-stealth-shadow.webp"],
   ["Netherdeep: i ricordi visti", "25-netherdeep-ricordi-visti.js", "icons/sundries/documents/document-sealed-brown-red.webp"],
   ["Netherdeep: rivali al finale", "26-netherdeep-rivali.js", "icons/skills/social/intimidation-impressing.webp"],
   ["Netherdeep: epilogo", "27-netherdeep-epilogo.js", "icons/magic/light/explosion-star-glow-silhouette.webp"],
-  ["Remix: crea il diario del blocco 9", "28-crea-diario-blocco9.js", "icons/sundries/books/book-symbol-triangle-silver-blue.webp"],
   ["Attiva incontro", "29-attiva-incontro.js", "icons/skills/melee/weapons-crossed-swords-yellow.webp"],
   ["Cael Morrow: crea la scena a punti", "30-crea-scena-cael-morrow.js", "icons/environment/wilderness/wall-ruins.webp"],
   ["Blocca scena", "31-blocca-scena.js", "icons/sundries/misc/lock-steel-blue.webp"],
   ["Sblocca scena", "32-sblocca-scena.js", "icons/sundries/misc/lock-open-yellow.webp"],
   ["Mappe: importa un capitolo", "33-importa-mappe.js", "icons/tools/navigation/map-marked-green.webp"],
   ["Mappe: cambia variante", "34-cambia-variante.js", "icons/magic/time/day-night-sun-moon.webp"],
-  ["Mappe: crea il diario homebrew", "35-crea-diario-homebrew.js", "icons/sundries/books/book-stack.webp"],
   ["Mappe: crea i mostri homebrew", "36-mostri-homebrew.js", "icons/creatures/eyes/void-single-black-purple.webp"],
   ["Emerald Grotto: taratura", "37-taratura-grotta.js", "icons/creatures/fish/fish-shark-swimming.webp"]
 ];
@@ -2936,10 +2944,13 @@ async function fetchText(path) {
   return response.text();
 }
 
-/** Crea (o aggiorna) le macro del modulo in una cartella dedicata. Solo il GM attivo. */
+/** Crea (o aggiorna) le macro del modulo in una cartella dedicata e toglie quelle ritirate. Solo il GM attivo. */
 async function installMacros() {
   const folder = await moduleFolder("Macro");
   const commands = await Promise.all(MACROS.map(([, file]) => fetchText(`macros/${file}`)));
+  const files = new Set(MACROS.map(([, file]) => file));
+  const retired = game.macros.filter(m => m.getFlag(MODULE_ID, "file") && !files.has(m.getFlag(MODULE_ID, "file"))).map(m => m.id);
+  if ( retired.length ) await Macro.implementation.deleteDocuments(retired);
   const { NONE, OBSERVER } = CONST.DOCUMENT_OWNERSHIP_LEVELS;
   for ( const [i, [name, file, img]] of MACROS.entries() ) {
     const command = commands[i];
@@ -2985,9 +2996,9 @@ Hooks.once("init", () => {
     installMacros, finaleLottery, promptFinaleLottery, emeraldAnnouncement, promptEmeraldAnnouncement,
     VISION_ENDINGS, apotheonVision, promptApotheonVision,
     SCHOLARS, getScholarAttitudes, scholarsWhereabouts, scholarAttitudesReport, promptScholarAttitudes,
-    heistPlan, promptHeistPlan, RIVAL_MODES, risePlan, promptRisePlan, GUIDES, riseCrossing, promptRiseCrossing, drawText, createJournal, importTables,
+    heistPlan, promptHeistPlan, RIVAL_MODES, risePlan, promptRisePlan, GUIDES, riseCrossing, promptRiseCrossing, drawText, createJournal, promptCreateJournal, importTables,
     ALERT_LEVELS, caelMap, getCaelState, caelTravel, promptCaelTravel, caelReport, promptCaelControl,
-    CLOCK_OWNERS, contests, getFactionState, clocksReport, advanceClock, factionTurn, promptFactionTurn, promptFactionClocks,
+    CLOCK_OWNERS, contests, getFactionState, clocksReport, factionTurn, promptFactionTurn, promptFactionClocks,
     RIVALS, CHOICES, memories, epilogues, getNetherState, apotheonMemory, promptApotheonMemory, checkMemoryOrder,
     memoryOrderReport, promptMemoryState, rivalsFinale, promptRivalsFinale, netherdeepEpilogue, promptNetherdeepEpilogue,
     activateEncounter, promptActivateEncounter, createCaelScene, lockScene, importMapScenes, promptImportMapScenes,
