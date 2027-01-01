@@ -2806,15 +2806,26 @@ const GROTTO_SHARK = "ODc4ODU5NDdlNTBh";
 const GROTTO_IRVAN = "MWY1NDI5OGJlMTRm";
 const GROTTO_SCENE = "MGIxNjhiNDE3ZDc4"; // lo squalo sta anche nella galleria «Pagina dei token», da lasciare com'è
 
+/** Al tavolo ci sono al massimo tre personaggi? Senza personaggi assegnati si usa la taratura per quattro. */
+function isSmallParty() {
+  const party = game.actors?.filter(a => (a.type === "character") && a.hasPlayerOwner).length ?? 0;
+  return (party > 0) && (party <= 3);
+}
+
+/** Punti ferita dello squalo: normal a 10 round o meno (o 16 e più), helped da 11 a 15, quando i rivali aiutano. */
+function grottoSharkHp() {
+  return isSmallParty() ? { normal: 55, helped: 95 } : { normal: 75, helped: 126 };
+}
+
 /**
- * Tara l'Emerald Grotto per quattro personaggi di 3° livello. Agisce sui token della scena: la scheda dello squalo
+ * Tara l'Emerald Grotto per il gruppo (tre o quattro personaggi di 3° livello). Agisce sui token della scena: la scheda dello squalo
  * resta quella del libro. Rilanciarla è innocuo.
  * @param {object} [options]
- * @param {number} [options.hp=75]              Punti ferita attuali dello squalo.
+ * @param {number} [options.hp]                 Punti ferita attuali dello squalo (predefiniti: grottoSharkHp).
  * @param {boolean} [options.benchIrvan=true]   Toglie Irvan dalla scena.
  * @param {Scene} [scene]
  */
-async function tuneGrotto({ hp = 75, benchIrvan = true } = {}, scene = canvas.scene) {
+async function tuneGrotto({ hp = grottoSharkHp().normal, benchIrvan = true } = {}, scene = canvas.scene) {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può tarare la grotta.");
   const sharks = scene?.tokens.filter(t => t.actor && (t.actorId === GROTTO_SHARK)) ?? [];
   if ( !sharks.length ) return ui.notifications.warn("In questa scena non c'è lo squalo lunare: apri «Emerald Grotto» o trascina qui il suo token.");
@@ -2839,7 +2850,7 @@ async function autoTuneGrotto() {
   const { value, max } = shark.actor.system.attributes.hp;
   const wounded = value < max;
   const benchIrvan = !wounded && !scene.tokens.some(t => (t.actorId === GROTTO_IRVAN) && !t.hidden);
-  await tuneGrotto({ hp: wounded ? value : 75, benchIrvan }, scene);
+  await tuneGrotto({ hp: wounded ? value : grottoSharkHp().normal, benchIrvan }, scene);
   await shark.setFlag(MODULE_ID, "tuned", true);
 }
 
@@ -2887,17 +2898,1364 @@ async function autoTuneScenes() {
 
 async function promptTuneGrotto() {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può tarare la grotta.");
+  const { normal, helped } = grottoSharkHp();
   const data = await foundry.applications.api.DialogV2.input({
     window: { title: "Emerald Grotto: taratura" },
     content: `<div class="form-group"><label>Arrivo in E10</label><div class="form-fields"><select name="hp">
-        <option value="75">10 round o meno, oppure 16 o più (75 PF)</option>
-        <option value="126">Da 11 a 15 round, con i rivali (126 PF)</option>
+        <option value="${normal}">10 round o meno, oppure 16 o più (${normal} PF)</option>
+        <option value="${helped}">Da 11 a 15 round, con i rivali (${helped} PF)</option>
       </select></div></div>
       <div class="form-group"><label>Togli Irvan</label>
         <div class="form-fields"><input type="checkbox" name="benchIrvan" checked></div></div>`,
     ok: { label: "Applica" }
   });
   if ( data ) return tuneGrotto({ hp: Number(data.hp), benchIrvan: !!data.benchIrvan });
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 1: scena, PNG, oggetti e audio     */
+/* -------------------------------------------- */
+
+const GROTTO_BATTLE_MAP = "5yP2U4UK5wegbdr5";
+
+/** Token della battle map: [attore, x, y, lato in caselle, altri dati]. Nascono nascosti, se i dati non dicono altro. */
+const GROTTO_TOKENS = [
+  [GROTTO_SHARK, 4680, 1800, 3, { light: { bright: 10, dim: 20, color: "#cfe3ff", alpha: 0.3 } }], // E10
+  ["NDA4NWY5YzY3NWIx", 4320, 480, 1],   // E6, sciame di quipper
+  ["ZTFlMzgzODgxODRh", 1680, 3120, 2],  // E7, piovra gigante
+  ["ZWVlZjUzZjc1MjVi", 1200, 2400, 2, { disposition: 0 }],  // E3, Maggie
+  ["NGZiNjRhZmJjODcy", 3960, 1440, 1, { disposition: 0 }],  // Ayo, nel cunicolo che entra in E10
+  ["YTI0ZDg1Y2NjMmJi", 3960, 1560, 1, { disposition: 0 }],  // Dermot
+  ["Zjk0NDUzZTE2YTE4", 3960, 1680, 1, { disposition: 0 }]   // Galsariad
+];
+
+/** Nel catalogo delle mappe i pin E5 ed E9 sono scambiati e E6 è nel cunicolo: [area, da x, da y, a x, a y]. */
+const GROTTO_PIN_FIXES = [
+  ["E5", 3180, 3060, 3180, 1740],
+  ["E9", 3180, 1740, 3180, 3060],
+  ["E6", 3420, 900, 4380, 420]
+];
+
+/** Mette i token nella scena (data.level: il nome di un altro piano). Un attore che c'è già non si tocca: l'ha messo il GM, o un avvio precedente. */
+async function placeTokens(scene, list) {
+  const present = new Set(scene.tokens.map(t => t.actorId));
+  const level = scene._source.initialLevel ?? undefined;
+  const tokens = [];
+  for ( const [id, x, y, size, data = {}] of list ) {
+    const actor = game.actors.get(id);
+    if ( !actor || present.has(id) ) continue;
+    const floor = data.level && scene.levels.find(l => l.name === data.level);
+    const token = await actor.getTokenDocument({ hidden: true, ...data, x, y, width: size, height: size, level: floor?.id ?? level,
+      ...(floor && { elevation: floor.elevation.bottom }) }, { parent: scene });
+    tokens.push(token.toObject());
+  }
+  if ( tokens.length ) await scene.createEmbeddedDocuments("Token", tokens);
+  return tokens;
+}
+
+/** Dati di placeTokens: punti ferita di partenza, e più copie dello stesso attore. */
+const tokenHp = value => ({ delta: { system: { attributes: { hp: { value } } } } });
+const tokenCopies = (id, spots, data) => spots.map(([x, y]) => [id, x, y, 1, data]);
+
+/**
+ * Trova o crea una regione col suo comportamento. Senza il flag «map»: un reimport delle mappe la lascia al suo posto.
+ * @param {number[][]} areas  Rettangoli [x, y, larghezza, altezza].
+ */
+async function ensureRegion(scene, link, name, areas, levels) {
+  return scene.regions.find(r => r.getFlag(MODULE_ID, "link") === link)
+    ?? (await scene.createEmbeddedDocuments("Region", [{
+      name, color: MAP_REGION_COLORS.passage, levels, visibility: CONST.REGION_VISIBILITY.GAMEMASTER,
+      shapes: areas.map(([x, y, width, height]) => ({ type: "rectangle", x, y, width, height })), flags: { [MODULE_ID]: { link } }
+    }]))[0];
+}
+async function ensureBehavior(region, type, name, system, disabled = false) {
+  if ( !region.behaviors.size ) await region.createEmbeddedDocuments("RegionBehavior", [{ type, name, system, disabled }]);
+}
+const teleportTo = region => ({ destinations: [region.uuid], choice: true, revealed: false });
+
+/** Prepara la battle map: pin, regione della frana e token. Quello che il GM ha già spostato o messo resta com'è. */
+async function prepareGrottoMap(scene) {
+  const pins = GROTTO_PIN_FIXES.flatMap(([area, x, y, toX, toY]) => {
+    const note = scene.notes.find(n => (n.getFlag(MODULE_ID, "area") === area) && (n.x === x) && (n.y === y));
+    return note ? [{ _id: note.id, x: toX, y: toY }] : [];
+  });
+  const sheet = modulePage("49-scheda-dm-grotta.html");
+  const general = scene.notes.find(n => n.pageId && (n.pageId === modulePage("11-grande-finale-squadre.html")?.id));
+  if ( sheet && general ) pins.push({ _id: general.id, pageId: sheet.id });
+  if ( pins.length ) await scene.updateEmbeddedDocuments("Note", pins);
+
+  const slide = scene.regions.find(r => r.getFlag(MODULE_ID, "link") === "cap1-emerald-grotto#E5 · Frana");
+  const [shape] = slide?.shapes ?? [];
+  if ( (shape?.x === 2520) && (shape?.y === 2520) ) {
+    await slide.update({ shapes: [{ type: "rectangle", x: 2760, y: 1440, width: 1080, height: 900 }] });
+  }
+
+  const level = scene._source.initialLevel ?? undefined;
+  const extra = [["12-grande-annuncio.html", 4980, 1500], ["14-visione-apotheon.html", 5100, 3300]].flatMap(([file, x, y]) => {
+    const page = modulePage(file);
+    if ( !page || scene.notes.some(n => n.pageId === page.id) ) return [];
+    return [{ entryId: page.parent.id, pageId: page.id, x, y, text: page.name, iconSize: 40, levels: level ? [level] : [],
+      texture: { src: MAP_PIN_ICONS.remix }, flags: { [MODULE_ID]: { [MAP_FLAG]: true } } }];
+  });
+  if ( extra.length ) await scene.createEmbeddedDocuments("Note", extra);
+
+  const tokens = await placeTokens(scene, GROTTO_TOKENS);
+  if ( tokens.some(t => t.actorId === GROTTO_SHARK) ) await tuneGrotto({ benchIrvan: false }, scene);
+}
+
+/** PNG del festival senza scheda propria: [nome, attore del libro da copiare]. */
+const FESTIVAL_NPCS = [
+  ["Anziano Ushru", "ODVmNTllYzNlMjhm"],
+  ["Anziano Colbu Kaz", "ODVmNTllYzNlMjhm"],
+  ["Maryl Bronzefang", "ZDc0YjJhMDM5NDY5"],
+  ["Omo", "YTRjZTI0YWIzZWQy"],
+  ["Madama Ixti", "YzNmMzdhZmM3NzZj"],
+  ["Grath", "YzNmMzdhZmM3NzZj"],
+  ["Brin Tallowmere", "YzNmMzdhZmM3NzZj"]
+];
+
+const MEDAL = { type: "equipment", system: { type: { value: "wondrous" }, rarities: ["common"], properties: ["mgc"], uses: { max: "1" } } };
+const MEDAL_IMG = "icons/commodities/treasure/medal-ribbon-gold-blue.webp";
+
+/** Oggetti del capitolo: la descrizione viene dal diario del libro nel mondo (entry), così il modulo non la ripete. */
+const CHAPTER1_ITEMS = [
+  ...[["Medaglia del pasticcio di carne", "ZjZjNDNkOTZjNGUw"], ["Medaglia del labirinto", "ODM4YWJkOTI0YWRl"],
+    ["Medaglia della conchiglia", "ODMwZjM2NGU4MTQ2"], ["Medaglia del muscolo", "NzlmYTgxNjRmYWYx"],
+    ["Medaglia delle paludi", "ZThlZWZkZTEyYzhh"], ["Medaglia dell'horizonback", "ODJjNmU2YzFiODgy"],
+    ["Medaglia dell'arguzia", "Njk2ZDA5OTNlNzBh"]].map(([name, entry]) => ({ name, entry, img: MEDAL_IMG, ...MEDAL })),
+  { name: "Gioiello delle Tre Preghiere (dormiente)", entry: "ZWU5Nzc3ODRhNDc4", type: "equipment",
+    img: "icons/equipment/neck/necklace-astrology-sun-gold.webp",
+    // Non identificato: la descrizione del libro nomina già Alyxian e i tre dèi.
+    system: { type: { value: "wondrous" }, rarities: ["legendary"], properties: ["mgc"], attunement: "required", identified: false,
+      uses: { max: "3", recovery: [{ period: "dawn", type: "recoverAll" }] },
+      unidentified: { name: "Pendente d'oro", description: "<p>Un disco d'oro appeso a una catenina sottile. Scintilla come l'alba.</p>" } } },
+  { name: "Occhio di Smeraldo", type: "loot", img: "icons/equipment/neck/necklace-faceted-gold-green.webp",
+    system: { price: { value: 500, denomination: "gp" }, description: {
+      value: "<p>Amuleto d'oro e smeraldo grande quanto un palmo. A fine gara torna agli anziani di Jigow.</p>" } } },
+  { name: "Pozione di respirare sott'acqua", entry: "YmFlOTZlMzg2MjI5", type: "consumable",
+    img: "icons/consumables/potions/potion-tube-corked-bubbling-green.webp",
+    system: { type: { value: "potion" }, rarities: ["uncommon"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } }
+];
+
+/** Testo di un oggetto dalla sua pagina di diario, senza il titolo e senza le note del DM. */
+function bookItemText(entryId) {
+  const html = game.journal.get(entryId)?.pages.find(p => p.type === "text")?.text.content ?? "";
+  return html.replace(/<section class="secret"[\s\S]*?<\/section>/g, "").replace(/<h4>[\s\S]*?<\/h4>/g, "").trim();
+}
+
+/** Tracce di Ember (facoltativo): [nome, file, volume]. Bastano i file: il modulo può essere spento. */
+const EMBER_AUDIO = "modules/ember/assets/Audio";
+const CHAPTER1_SOUNDS = [
+  ["Festival", "environment/voices/loops/festival-crowd.ogg", 0.4],
+  ["Gare", "environment/voices/loops/crowd-cheering-on-fight.ogg", 0.4],
+  ["Fiume (J3, J10)", "environment/water/loops/wide-river-waves.ogg", 0.4],
+  ["Grotta", "environment/underground/loops/cavern-drone.ogg", 0.4],
+  ["Squalo", "Music/beast-combat/low-drum.ogg", 0.5]
+];
+
+/** La cartella CapN_REMIX, dentro quella del modulo. */
+async function chapterFolder(chapter, type) {
+  const found = game.folders.find(f => (f.type === type) && (f.getFlag(MODULE_ID, "chapter") === chapter));
+  return found ?? Folder.implementation.create({
+    name: `Cap${chapter}_REMIX`, type, folder: (await moduleFolder(type)).id, flags: { [MODULE_ID]: { chapter } }
+  });
+}
+
+/**
+ * Crea PNG, oggetti e playlist di un capitolo. Il flag chapterN sui documenti evita i doppioni se si riparte a metà.
+ * @returns {Promise<boolean>}  Le tracce di Ember ci sono?
+ */
+async function createChapterContent(chapter, { npcs = [], items = [], sounds }) {
+  const key = `chapter${chapter}`;
+  const made = name => d => d.getFlag(MODULE_ID, key) === name;
+  const flags = name => ({ [MODULE_ID]: { [key]: name } });
+  npcs = npcs.filter(([name, id]) => game.actors.get(id) && !game.actors.some(made(name)));
+  if ( npcs.length ) {
+    const folder = (await chapterFolder(chapter, "Actor")).id;
+    await Actor.implementation.createDocuments(npcs.map(([name, id]) => {
+      const { _id, _stats, sort, ownership, ...data } = game.actors.get(id).toObject();
+      return { ...data, name, folder, flags: flags(name),
+        prototypeToken: { ...data.prototypeToken, name, actorLink: true, disposition: 0 } };
+    }));
+  }
+
+  items = items.filter(({ name, entry }) => (!entry || bookItemText(entry)) && !game.items.some(made(name)));
+  if ( items.length ) {
+    const folder = (await chapterFolder(chapter, "Item")).id;
+    await Item.implementation.createDocuments(items.map(({ entry, system, ...data }) => ({
+      ...data, folder, flags: flags(data.name),
+      system: { ...system, source: { rules: "2014" }, ...(entry && { description: { value: bookItemText(entry) } }) }
+    })));
+  }
+
+  const audio = (await fetch(`${EMBER_AUDIO}/${sounds[0][1]}`, { method: "HEAD" })).ok;
+  if ( audio && !game.playlists.some(made("playlist")) ) await Playlist.implementation.create({
+    name: `Cap${chapter}_REMIX`, mode: CONST.PLAYLIST_MODES.DISABLED, flags: flags("playlist"),
+    sounds: sounds.map(([name, file, volume]) => ({ name, path: `${EMBER_AUDIO}/${file}`, volume, repeat: true, fade: 1500 }))
+  });
+  return audio;
+}
+
+/**
+ * All'avvio prepara il capitolo 1 una volta sola (flag chapter1 sulla battle map della grotta). Se si interrompe a metà
+ * riparte senza doppioni (flag chapter1 sui documenti); a lavoro finito, quello che il GM cancella non torna.
+ */
+async function prepareChapter1() {
+  const scene = game.scenes.get(GROTTO_BATTLE_MAP);
+  if ( !scene || scene.getFlag(MODULE_ID, "chapter1") || scene.getFlag(MODULE_ID, "locked") ) return;
+  await prepareGrottoMap(scene);
+
+  // La mappa del libro non ha visione: squalo e quipper lì si vedrebbero subito. Se ci sono i personaggi, si sta già giocando.
+  const old = game.scenes.get(GROTTO_SCENE);
+  if ( old && !old.getFlag(MODULE_ID, "locked") && !old.tokens.some(t => t.actor?.hasPlayerOwner) ) {
+    const seen = old.tokens.filter(t => !t.hidden).map(t => ({ _id: t.id, hidden: true }));
+    if ( seen.length ) await old.updateEmbeddedDocuments("Token", seen);
+  }
+
+  const audio = await createChapterContent(1, { npcs: FESTIVAL_NPCS, items: CHAPTER1_ITEMS, sounds: CHAPTER1_SOUNDS });
+  await scene.setFlag(MODULE_ID, "chapter1", true);
+  await whisperGM(`<h3>Capitolo 1 pronto</h3><p>La battle map dell'Emerald Grotto ha token nascosti e pin. PNG e oggetti sono nelle cartelle «Cap1_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 2: viaggio e stazione carovaniera  */
+/* -------------------------------------------- */
+
+const AURORA_VETERAN = "MDJkZGMyZjc2MGU5";
+const IRVAN_CLASSIC_TOKEN = "NzBlMmViN2VkNGQ0";
+const JUSTICE = "hHrvv7I39knY8gjC";
+const RICE_PUDDING = "EuxDGP3WNBjy4xhg";
+
+/** Token delle battle map del capitolo 2, per chiave della mappa (formato di placeTokens). */
+function chapter2Tokens() {
+  const small = isSmallParty();
+  const neutral = { disposition: 0 };
+  const seen = { disposition: 0, hidden: false };
+  const hp = tokenHp;
+  const many = tokenCopies;
+  return {
+    // La stazione: chi c'è di sicuro si vede, chi dipende da com'è andata nasce nascosto.
+    "cap2-emerald-loop": [
+      ["NWO4pm9pstiGJbsK", 3360, 1440, 1, seen],     // Gaeya Iliera
+      ["AotqXly7qgZ6AeTO", 3000, 1440, 1, seen],     // Tyvak
+      ["vfWw1RNtwukSBD9O", 3000, 1560, 1, seen],     // Moghra
+      ["FAWUbthItuY9gEBj", 3240, 1680, 1, seen],     // Lanata
+      ["HuJHOFsx50TwRggC", 3120, 1680, 1, seen],     // Robur
+      ...many("NDY2NWRlOTM2YWM3", [[2400, 1440], [3840, 1560]], seen),  // Capi bugbear
+      ...many(AURORA_VETERAN, [[3240, 1200], [3480, 1320], [2880, 1440], [3480, 1680], [3000, 1800], [4080, 1200]], seen),
+      ["NzBjNDFjNDczZGQx", 1080, 1680, 4, { ...seen, name: "Big Yuyo" }],
+      ["uVNnMiZjgBPaUWEt", 1680, 1920, 1, seen],     // Papà Drazagorr
+      ["YjMxZWNhNmEyOWZi", 960, 1800, 1, seen],      // Babbo Kelbadurn
+      ["SiibJCuGYx5kobIr", 1560, 2280, 1, seen],     // Zia Jaller
+      [JUSTICE, 3480, 1560, 1, neutral],
+      [RICE_PUDDING, 2160, 720, 2, neutral],
+      [GROTTO_IRVAN, 2880, 1560, 1, neutral],        // Al falò con il clan
+      ["NGZiNjRhZmJjODcy", 3240, 360, 1, neutral],   // Ayo, in L4
+      ["YTI0ZDg1Y2NjMmJi", 3360, 360, 1, neutral],   // Dermot
+      ["Zjk0NDUzZTE2YTE4", 3240, 480, 1, neutral],   // Galsariad
+      ["ZWVlZjUzZjc1MjVi", 3000, 600, 2, neutral]    // Maggie
+    ],
+    "cap2-altopiano": [
+      ["N2FhY2I4MDA5NzJm", 1080, 480, 2],            // Moorbounder irsuto
+      ["N2FhY2I4MDA5NzJm", 1800, 1320, 2, hp(26)],   // Insegue Justice, entra al terzo round
+      [RICE_PUDDING, 1440, 960, 2, neutral],
+      [JUSTICE, 1440, 960, 1, neutral]
+    ],
+    "cap2-carro-ribaltato": many("M2ZiZjVlMTA0YWM5", [[1560, 960], [1920, 960]]),  // Fuochi fatui
+    "cap2-strada-lunga": [["NmE3MWMzYjEwZWE1", 3240, 720, 2, hp(small ? 40 : 52)]],  // Vrock
+    "cap2-scogliera": [
+      ...many(AURORA_VETERAN, [[1080, 1320], [960, 1440], [1560, 1440], [1080, 1680], [1320, 1680], [1560, 1680]], neutral),
+      ["ZDA3YzJlN2U4ZWU4", 1320, 1320, 1, neutral]   // Esploratore cuoco
+    ],
+    // Di riserva
+    "cap2-ciglio-strada": [
+      ["YWViZGY4OGY3Nzhi", 1800, 1800, 1, { name: "Six-Knives" }],
+      ...many("OTFjNjg1NzdjZTYx", [[1560, 1680], [2040, 1680], [1560, 1920], [2040, 1920], [1320, 1800], [2280, 1800]].slice(0, small ? 4 : 6))
+    ],
+    "cap2-burrone": [
+      ["ZjFkY2I2MzFlMDkw", 1260, 1120, 1],           // Demone ombra
+      ...(small ? [] : [["OWNiMTJlMDcwZjM2", 1260, 910, 1]])  // Quasit
+    ]
+  };
+}
+
+/** Variante con cui si gioca l'incontro della scaletta. Cambia solo se la scena è ancora su quella di partenza. */
+const CHAPTER2_VARIANTS = {
+  "cap2-emerald-loop": "Notte",
+  "cap2-ciglio-strada": "Giorno",
+  "cap2-scogliera": "Notte: cattivo presagio"
+};
+
+/** Le scale di Big Yuyo: un passaggio tra la stazione e il dorso, e il cambio di livello verso la torre (v14). */
+async function linkBigYuyo(station, yuyo) {
+  const level = yuyo._source.initialLevel;
+  const upper = yuyo.levels.find(l => l.id !== level);
+  const ground = await ensureRegion(station, "chapter2-yuyo-terra", "L2a · Scala di Big Yuyo", [[1320, 2160, 120, 120]], [station._source.initialLevel]);
+  const back = await ensureRegion(yuyo, "chapter2-yuyo-dorso", "L2a · Scala verso la radura", [[720, 1560, 120, 120]], [level]);
+  await ensureBehavior(ground, "teleportToken", "Passaggio", teleportTo(back));
+  await ensureBehavior(back, "teleportToken", "Passaggio", teleportTo(ground));
+  if ( !upper ) return;
+  const tower = await ensureRegion(yuyo, "chapter2-yuyo-torre", "L2d · Scala della torre", [[840, 960, 120, 120]], [level, upper.id]);
+  await ensureBehavior(tower, "changeLevel", "Scala", {});
+}
+
+/** Nella mappa del libro: PNG neutrali invece che ostili, Irvan al falò con il clan, un solo Papà Drazagorr. */
+async function fixClassicStation() {
+  const scene = game.scenes.get("ZTg0Y2QxYzdiMzNj");
+  if ( !scene || scene.getFlag(MODULE_ID, "locked") || scene.tokens.some(t => t.actor?.hasPlayerOwner) ) return;
+  const updates = scene.tokens.filter(t => t.disposition === CONST.TOKEN_DISPOSITIONS.HOSTILE).map(t => ({
+    _id: t.id, disposition: 0, ...((t.id === IRVAN_CLASSIC_TOKEN) && (t.x === 1890) && (t.y === 280) && { x: 1400, y: 910 })
+  }));
+  if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates, { animate: false });
+  const [first, ...others] = scene.tokens.filter(t => t.actorId === "uVNnMiZjgBPaUWEt").sort((a, b) => a.hidden - b.hidden);
+  const doubles = others.filter(t => t.hidden).map(t => t.id);
+  if ( first && doubles.length ) await scene.deleteEmbeddedDocuments("Token", doubles);
+}
+
+const WEAPON_PLUS_1 = { rarities: ["uncommon"], magicalBonus: "1", proficient: null };
+
+const CHAPTER2_ITEMS = [
+  { name: "Pugnale +1 di Kierchaly Wastewalker", entry: "MGJhOWU5NTBiMzcz", type: "weapon", img: "icons/weapons/daggers/dagger-blue.webp",
+    system: { ...WEAPON_PLUS_1, type: { value: "simpleM", baseItem: "dagger" }, properties: ["fin", "lgt", "thr", "mgc"],
+      damage: { base: { number: 1, denomination: 4, types: ["piercing"] } }, range: { value: 6, long: 18, units: "m" } } },
+  { name: "Ascia da battaglia +1 di Tyvak", entry: "NjMxNTJkYmQ3OWNj", type: "weapon", img: "icons/weapons/axes/axe-battle-black.webp",
+    system: { ...WEAPON_PLUS_1, type: { value: "martialM", baseItem: "battleaxe" }, properties: ["ver", "mgc"],
+      damage: { base: { number: 1, denomination: 8, types: ["slashing"] }, versatile: { number: 1, denomination: 10, types: ["slashing"] } } } },
+  { name: "Occhiali della notte", entry: "ODBlNjdiMzA5MzRk", type: "equipment", img: "icons/equipment/head/goggles-leather-tan.webp",
+    system: { type: { value: "wondrous" }, rarities: ["uncommon"], properties: ["mgc"] } },
+  { name: "Pozione di forza del gigante delle colline", entry: "OGY1OTI1OGQ3YjE4", type: "consumable",
+    img: "icons/consumables/potions/bottle-round-corked-green.webp",
+    system: { type: { value: "potion" }, rarities: ["uncommon"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Anello di Irvan", type: "loot", img: "icons/equipment/finger/ring-crown-silver-blue.webp",
+    system: { price: { value: 250, denomination: "gp" }, description: { value: "<p>Anello d'argento con un piccolo zaffiro.</p>" } } }
+];
+
+const CHAPTER2_SOUNDS = [
+  ["Viaggio nelle lande", "environment/wind/loops/desolate-field-wind.ogg", 0.4],
+  ["Bosco della stazione", "environment/wind/loops/wind-tree-rustle.ogg", 0.4],
+  ["Falò", "environment/fire-and-heat/loops/campfire.ogg", 0.4],
+  ["Cattivo presagio", "environment/wind/loops/whisper-wind.ogg", 0.4],
+  ["Scontro", "Music/beast-combat/low-drum.ogg", 0.5]
+];
+
+/** All'avvio prepara il capitolo 2 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map della stazione). */
+async function prepareChapter2() {
+  const scenes = new Map(game.scenes.filter(s => s.getFlag(MODULE_ID, MAP_FLAG)?.startsWith?.("cap2-"))
+    .map(s => [s.getFlag(MODULE_ID, MAP_FLAG), s]));
+  const station = scenes.get("cap2-emerald-loop");
+  if ( !station || station.getFlag(MODULE_ID, "chapter2") || station.getFlag(MODULE_ID, "locked") ) return;
+  const tokens = chapter2Tokens();
+  const theory = modulePage("13-strada-per-bazzoxan.html");
+  const sheet = modulePage("50-scheda-dm-capitolo-2.html");
+  for ( const [key, scene] of scenes ) {
+    if ( scene.getFlag(MODULE_ID, "locked") ) continue;
+    const pins = (sheet && theory) ? scene.notes.filter(n => n.pageId === theory.id).map(n => ({ _id: n.id, pageId: sheet.id })) : [];
+    if ( pins.length ) await scene.updateEmbeddedDocuments("Note", pins);
+    if ( tokens[key] ) await placeTokens(scene, tokens[key]);
+    const variants = scene.getFlag(MODULE_ID, "variants") ?? [];
+    const wanted = CHAPTER2_VARIANTS[key];
+    if ( variants.some(v => v.name === wanted) && (scene.getFlag(MODULE_ID, "variant") === variants[0].name) ) {
+      await applyMapVariant(wanted, scene);
+    }
+  }
+  const yuyo = scenes.get("cap2-big-yuyo");
+  if ( yuyo && !yuyo.getFlag(MODULE_ID, "locked") ) await linkBigYuyo(station, yuyo);
+  await fixClassicStation();
+  const audio = await createChapterContent(2, { items: CHAPTER2_ITEMS, sounds: CHAPTER2_SOUNDS });
+  await station.setFlag(MODULE_ID, "chapter2", true);
+  await whisperGM(`<h3>Capitolo 2 pronto</h3><p>Le battle map del viaggio e della stazione hanno token e pin. Gli oggetti sono nella cartella «Cap2_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 3: Bazzoxan e Betrayers' Rise      */
+/* -------------------------------------------- */
+
+const CLASSIC_RISE = "YjBjZjVkMTJmNGU4";
+const AURORA_KNIGHT = "YjVlNjc5ZDFiNWRk";
+const ALOYSIA = "M2NhMTZkYTIwNGI0";
+const PROLIX = "ODY3ZTU3NDYxZjY4";
+const VERIN = "NDNlNzhlZTUwMjMw";
+const MOUTHER = "ZGZhZGViYjIxYTk4";
+const VROCK = "NmE3MWMzYjEwZWE1";
+const SHADOW_DEMON = "ZjFkY2I2MzFlMDkw";
+/** I rivali in Fascia 2, senza Irvan. */
+const RIVALS_TIER2 = { ayo: "ZGEwYTRlZWU4MjAz", dermot: "NThjNzFlOWI0YWRi", galsariad: "MWI3ZTZkYmEwZTY4", maggie: "MGQ1ZDFmZjY1ZGY2" };
+
+/** PNG di Bazzoxan senza scheda propria: [nome, attore del libro da copiare]. */
+const CHAPTER3_NPCS = [
+  ["Question", "OWE2OWE0ZWUxMTll"],
+  ["Bautha Dyrr", "ODVmNTllYzNlMjhm"],
+  ["Kalym Telaarin", "ODVmNTllYzNlMjhm"],
+  ["Naevyn Tasithar", "ZDA3YzJlN2U4ZWU4"],
+  ["Reynard Allerton", "ZDA3YzJlN2U4ZWU4"],
+  ["Sebastian Allerton", "MmQ5YTY4NWZhNjJj"],
+  ["Delez Demona", "OWY3MGI3NDYxMjQz"],
+  ["Prima Demona", "OWY3MGI3NDYxMjQz"]
+];
+
+/** Token del capitolo 3, per chiave della mappa (formato di placeTokens). Gli studiosi nascono nascosti: dove sono lo dice la macro. */
+function chapter3Tokens() {
+  const small = isSmallParty();
+  const neutral = { disposition: 0 };
+  const seen = { disposition: 0, hidden: false };
+  const npc = name => game.actors.find(a => a.getFlag(MODULE_ID, "chapter3") === name)?.id;
+  const { ayo, dermot, galsariad, maggie } = RIVALS_TIER2;
+  return {
+    "cap3-rise": [
+      ...tokenCopies(AURORA_VETERAN, [[1634, 6278], [1978, 6278], [2494, 7310], [2838, 7482]], seen),
+      ...tokenCopies(AURORA_KNIGHT, [[1720, 5590], [1806, 5762], [1720, 5934]], { ...neutral, ...tokenHp(8) }),  // Feriti, in R1
+      ["OWJmNWY2NjY2OGJh", 1720, 6364, 2],                                                 // Gloomstalker
+      ...tokenCopies(MOUTHER, [[1548, 4902], [1978, 4902], [1548, 5332]].slice(0, small ? 2 : 3)),  // R2
+      ...tokenCopies("ZjgxNjNhYjQ5Y2Mz", [[344, 2666], [344, 2924]]),                      // R6, teschi infuocati
+      ["OWJjYWUwMGZiNTM2", 2494, 2580, 2],                                                 // R8, drider
+      ...(small ? [] : tokenCopies("ZjUwYmExZTUwYzIx", [[2752, 2322], [2752, 2838]])),     // R8, ragni giganti
+      ...tokenCopies("ZjEzYjZjZjBjM2E5", [[1634, 1720], [1892, 1720], [1634, 2408], [1892, 2408]], neutral),  // R9, vogliono ballare
+      ["YjNhM2RjYjFkYzM4", 4558, 4386, 1, small ? tokenHp(46) : {}],                       // R14, capi guerra orchi
+      ["YjNhM2RjYjFkYzM4", 4644, 4386, 1],
+      [VROCK, 5934, 5848, 2],                                                              // R15
+      [ALOYSIA, 5418, 7310, 1],                                                            // R16, sul bordo del cratere
+      [ayo, 5418, 7224, 1, neutral],
+      [dermot, 5418, 7396, 1, neutral],
+      [galsariad, 5418, 7482, 1, neutral],
+      [maggie, 5332, 7052, 2, neutral]
+    ],
+    // L'arrivo: le bocche a est sono per Verin, quelle a ovest per il gruppo.
+    "cap3-porta": [
+      ...tokenCopies(MOUTHER, [[1080, 1440], [1080, 960], [1440, 960], [1560, 1200], [1800, 1320]]),
+      [VERIN, 1440, 1440, 1, seen],
+      ...tokenCopies("MTcxODcxNDY1YmIx", [[1320, 1560], [1680, 1440]], seen),              // Guardie
+      [ALOYSIA, 1080, 1800, 1, neutral],
+      [PROLIX, 840, 1440, 1, neutral]
+    ],
+    "cap3-crematorio": [
+      [npc("Reynard Allerton"), 910, 980, 1, seen],
+      [npc("Sebastian Allerton"), 1190, 980, 1, seen],
+      [VROCK, 980, 770, 2, { ...neutral, ...tokenHp(0), name: "Vrock morto" }],
+      [PROLIX, 1050, 1120, 1, neutral],
+      [npc("Question"), 840, 1120, 1, neutral]
+    ],
+    "cap3-infermeria": [
+      [npc("Bautha Dyrr"), 350, 420, 1, seen],
+      [npc("Naevyn Tasithar"), 210, 560, 1, seen],
+      [ALOYSIA, 350, 630, 1, neutral],
+      [PROLIX, 350, 770, 1, neutral]
+    ],
+    "cap3-barracks": [
+      [VERIN, 1190, 1050, 1, seen],
+      ...tokenCopies(AURORA_VETERAN, [[1190, 630], [1260, 770], [420, 560], [350, 770]], seen),
+      [ALOYSIA, 1050, 1190, 1, neutral],
+      [PROLIX, 980, 1050, 1, neutral]
+    ],
+    "cap3-tempio": [
+      ["YmUyNWViM2ViZmUz", 1080, 1080, 1, seen],                                           // Foghome
+      [npc("Question"), 600, 1560, 1, neutral],
+      [ALOYSIA, 1680, 1800, 1, neutral]
+    ],
+    "cap3-wall": [
+      [npc("Kalym Telaarin"), 420, 350, 1, seen],
+      [npc("Question"), 560, 420, 1, neutral]
+    ],
+    "cap3-ready-room": [
+      [npc("Delez Demona"), 1680, 360, 1, seen],
+      [npc("Prima Demona"), 960, 480, 1, seen],
+      [npc("Question"), 1560, 720, 1, seen],
+      [ALOYSIA, 1200, 1080, 1, neutral],
+      [PROLIX, 1440, 2400, 1, neutral],                                                    // Nel suo box, al pianterreno
+      [ayo, 1440, 1200, 1, neutral],
+      [dermot, 1680, 1200, 1, neutral],
+      [galsariad, 1920, 1200, 1, neutral],
+      [maggie, 2160, 960, 2, neutral]
+    ],
+    "cap3-macchina": [
+      [AURORA_VETERAN, 1680, 910, 1, seen],
+      [PROLIX, 700, 770, 1, neutral],
+      [ALOYSIA, 1540, 840, 1, neutral]
+    ],
+    // Al posto dei Sorrowsworn, che nel mondo non ci sono.
+    "cap2-ruins-of-sorrow": [
+      [SHADOW_DEMON, 4440, 960, 1],
+      ...tokenCopies("MTAxMmE3MTZlNzcx", [[3600, 1560], [4800, 1560], [4080, 1920], [3360, 1800], [5040, 1320], [2880, 1440]].slice(0, small ? 4 : 6))
+    ]
+  };
+}
+
+/** Nel catalogo delle mappe mancano il muro dietro il vaso di R3 e la porta tra R8 e R9: [nome, tipo di porta, punti]. */
+const RISE_DOORS = [
+  ["R3-R9", 2, [1706, 3870, 1909, 3870]],
+  ["R8-R9", 1, [2172, 1968, 2174, 2165]]
+];
+
+/** Le parti staccate della mappa: [nome, rettangoli]. I passaggi tra loro sono in RISE_PASSAGES: [da, a, spento?]. */
+const RISE_AREAS = {
+  R1: ["R1 · Baratro sotto il ponte", [[1462, 5504, 258, 430], [1892, 5504, 258, 430]]],
+  R7: ["R7 · Scale verso il basso", [[430, 1118, 172, 172]]],
+  R10: ["R10 · Buco circolare", [[1720, 258, 172, 172]]],
+  R11: ["R11 · Scale verso l'alto", [[3354, 1118, 172, 172]]],
+  "R12-sotto": ["R12 · Sotto il buco", [[4558, 1032, 172, 86]]],
+  "R12-statua": ["R12 · Porta nella statua", [[4558, 860, 172, 86]]],
+  R15: ["R15 · Sotto il ponte", [[4644, 5762, 172, 172]]],
+  R16: ["R16 · Passaggio", [[5762, 6708, 172, 172]]]
+};
+const RISE_PASSAGES = [
+  ["R7", "R11"], ["R11", "R7"],
+  ["R10", "R12-sotto"],
+  ["R1", "R15"], ["R15", "R1"],
+  ["R12-statua", "R16", true],  // Spento: lo accende il GM quando cadono le tre pustole
+  ["R16", "R12-statua"]
+];
+
+/** Prepara la battle map del Rise: muri mancanti, passaggi e pin della scheda. */
+async function prepareRiseMap(scene, sheet) {
+  const level = scene._source.initialLevel ?? undefined;
+  const levels = level ? [level] : [];
+  const doors = RISE_DOORS.filter(([name]) => !scene.walls.some(w => w.getFlag(MODULE_ID, "chapter3") === name));
+  if ( doors.length ) await scene.createEmbeddedDocuments("Wall", doors.map(([name, door, c]) => ({ c, door, levels, flags: { [MODULE_ID]: { chapter3: name } } })));
+
+  const regions = {};
+  for ( const [key, [name, areas]] of Object.entries(RISE_AREAS) ) regions[key] = await ensureRegion(scene, `chapter3-${key}`, name, areas, levels);
+  for ( const [from, to, disabled] of RISE_PASSAGES ) await ensureBehavior(regions[from], "teleportToken", "Passaggio", teleportTo(regions[to]), disabled);
+
+  if ( sheet && !scene.notes.some(n => n.pageId === sheet.id) ) await scene.createEmbeddedDocuments("Note", [{
+    entryId: sheet.parent.id, pageId: sheet.id, x: 301, y: 129, text: sheet.name, iconSize: 40, levels,
+    texture: { src: MAP_PIN_ICONS.remix }, flags: { [MODULE_ID]: { [MAP_FLAG]: true } }
+  }]);
+}
+
+/** Nella mappa del libro: guardie e rivali neutrali; con tre personaggi una bocca e i ragni in meno, un orco già ferito. */
+async function fixClassicRise() {
+  const scene = game.scenes.get(CLASSIC_RISE);
+  if ( !scene || scene.getFlag(MODULE_ID, "locked") || scene.tokens.some(t => t.actor?.hasPlayerOwner) ) return;
+  const friends = new Set([AURORA_VETERAN, AURORA_KNIGHT, ...Object.values(RIVALS_TIER2)]);
+  const updates = scene.tokens.filter(t => friends.has(t.actorId) && (t.disposition === CONST.TOKEN_DISPOSITIONS.HOSTILE))
+    .map(t => ({ _id: t.id, disposition: 0 }));
+  if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates);
+  if ( !isSmallParty() ) return;
+  const extras = ["ZjNmYmJlZTc0NzA2", "YjFlODE2M2M4N2Vi", "ZjA3NTY2MjllNGVi"].filter(id => scene.tokens.get(id)?.hidden);
+  if ( extras.length ) await scene.deleteEmbeddedDocuments("Token", extras);
+  const orc = scene.tokens.get("OTNjY2ZjYzgxNDYw");
+  if ( orc?.hidden && (orc.actor?.system.attributes.hp.value > 46) ) await orc.actor.update({ "system.attributes.hp.value": 46 });
+}
+
+const WONDROUS = { type: { value: "wondrous" }, properties: ["mgc"] };
+
+const CHAPTER3_ITEMS = [
+  { name: "Gioiello delle Tre Preghiere (risvegliato)", entry: "NjdkNzc2MDU1MmUx", type: "equipment",
+    img: "icons/equipment/neck/necklace-astrology-sun-gold.webp",
+    // Non identificato finché non lo dai: la descrizione del libro nomina anche Corellon.
+    system: { ...WONDROUS, rarities: ["legendary"], attunement: "required", identified: false,
+      uses: { max: "5", recovery: [{ period: "dawn", type: "recoverAll" }] },
+      unidentified: { name: "Gioiello delle Tre Preghiere", description: "<p>Dal centro del disco si sono aperte tre guglie sottili, come boccioli. Su ognuna brilla una pietra azzurra.</p>" } } },
+  { name: "Occhi dell'aquila", entry: "NjAyOTgzMjhkZDcz", type: "equipment", img: "icons/tools/scribal/spectacles-glasses.webp",
+    system: { ...WONDROUS, rarities: ["uncommon"], attunement: "required" } },
+  { name: "Scatola rompicapo", type: "loot", img: "icons/commodities/stone/boulder-black.webp",
+    system: { description: { value: "<p>Un cubo di onice con il lato di 7,5 cm, freddo e senza giunture visibili. Qualcosa dentro si muove.</p>" } } },
+  { name: "Pergamena di scagliare maledizione", type: "consumable", img: "icons/sundries/scrolls/scroll-bound-black-tan.webp",
+    system: { type: { value: "scroll" }, rarities: ["uncommon"], properties: ["mgc"], uses: { max: "1", autoDestroy: true },
+      description: { value: "<p>Una pergamena piegata in quattro. Contiene l'incantesimo <em>scagliare maledizione</em>.</p>" } } },
+  { name: "Foglietto di Prolix", type: "loot", img: "icons/sundries/documents/blueprint-recipe-magic.webp",
+    system: { description: { value: "<p>Venti parole di Abissale, in una grafia minuta, con la traduzione accanto: <em>mano, speranza, morte, vuoto, accettare, rinunciare, gettare, oblio, tenere caro, lode, regina, ragno, distruttore, lancia, fine, strisciare, re, prima, poi, ultimo</em>.</p><p>In fondo: «Le ho copiate dagli arcanisti. Non dite che ve le ho date io. P.»</p>" } } },
+  { name: "Spada della vendetta", entry: "Yjk0OTVhZDU1NTJl", type: "weapon", img: "icons/weapons/swords/greatsword-evil-green.webp",
+    // Non identificata: la descrizione del libro rivela la maledizione.
+    system: { ...WEAPON_PLUS_1, type: { value: "martialM", baseItem: "longsword" }, properties: ["ver", "mgc"], attunement: "required", identified: false,
+      damage: { base: { number: 1, denomination: 8, types: ["slashing"] }, versatile: { number: 1, denomination: 10, types: ["slashing"] } },
+      unidentified: { name: "Spada lunga con l'elsa di onice", description: "<p>Una lama dell'Aurora Watch, ancora affilata. L'elsa è di onice nera.</p>" } } },
+  { name: "Mantello della protezione", entry: "ZjlkMTRmNjdmMWQ4", type: "equipment", img: "icons/equipment/back/cape-layered-blue.webp",
+    system: { ...WONDROUS, rarities: ["uncommon"], attunement: "required" } },
+  { name: "Globo fluttuante incrinato", type: "loot", img: "icons/commodities/gems/pearl-natural.webp",
+    system: { description: { value: "<p>Una piccola sfera di vetro con una crepa profonda. Non fluttua più: può solo lanciare <em>luce</em>.</p>" } } },
+  { name: "Tavoletta del teletrasporto (Ank'Harel)", entry: "ZWRhMGY2MDI5ZDUz", type: "consumable", img: "icons/commodities/stone/clay-orange.webp",
+    system: { type: { value: "trinket" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } }
+];
+
+const CHAPTER3_SOUNDS = [
+  ["Bazzoxan", "environment/voices/loops/town-voices-muffled.ogg", 0.4],
+  ["Attacco delle bocche", "environment/voices/loops/crowd-panic-1.ogg", 0.4],
+  ["Ready Room", "environment/voices/loops/crowd-hall-murmur.ogg", 0.4],
+  ["Betrayers' Rise", "environment/underground/loops/deep-movements.ogg", 0.4],
+  ["Baratro (R1, R15)", "environment/voices/loops/distant-warped-voices.ogg", 0.4],
+  ["Presbiterio dei ragni (R8)", "environment/insects-and-minor-animals/loops/spider-scuttling-subtle.ogg", 0.4],
+  ["Cisti di Avandra (R16)", "environment/crystal/loops/deep-crystalline-shimmer.ogg", 0.4],
+  ["Scontro", "Music/abyssal-combat/deep-drum.ogg", 0.5]
+];
+
+/** All'avvio prepara il capitolo 3 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map del Rise). */
+async function prepareChapter3() {
+  const scenes = new Map(game.scenes.filter(s => /^cap3-|^cap2-ruins/.test(s.getFlag(MODULE_ID, MAP_FLAG)))
+    .map(s => [s.getFlag(MODULE_ID, MAP_FLAG), s]));
+  const rise = scenes.get("cap3-rise");
+  if ( !rise || rise.getFlag(MODULE_ID, "chapter3") || rise.getFlag(MODULE_ID, "locked") ) return;
+  const audio = await createChapterContent(3, { npcs: CHAPTER3_NPCS, items: CHAPTER3_ITEMS, sounds: CHAPTER3_SOUNDS });
+  const tokens = chapter3Tokens();
+  const sheet = modulePage("51-scheda-dm-capitolo-3.html");
+  // In città gli indizi verso Bazzoxan non servono più: quel pin apre la scheda.
+  const old = modulePage("15-indizi-verso-bazzoxan.html");
+  for ( const [key, scene] of scenes ) {
+    if ( scene.getFlag(MODULE_ID, "locked") ) continue;
+    const pins = (sheet && old) ? scene.notes.filter(n => n.pageId === old.id).map(n => ({ _id: n.id, entryId: sheet.parent.id, pageId: sheet.id })) : [];
+    if ( pins.length ) await scene.updateEmbeddedDocuments("Note", pins);
+    if ( tokens[key] ) await placeTokens(scene, tokens[key]);
+  }
+  await prepareRiseMap(rise, sheet);
+  await fixClassicRise();
+  const ruins = scenes.get("cap2-ruins-of-sorrow");
+  if ( rise.folder && ruins?.folder?.name.startsWith("Capitolo 2") ) await ruins.update({ folder: rise.folder.id });
+  await rise.setFlag(MODULE_ID, "chapter3", true);
+  await whisperGM(`<h3>Capitolo 3 pronto</h3><p>Bazzoxan e la battle map del Betrayers' Rise hanno token, passaggi e pin. PNG e oggetti sono nelle cartelle «Cap3_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 4: Ank'Harel e le contese          */
+/* -------------------------------------------- */
+
+const CLASSIC_SIGIL = "Y2I5YjQ3ZDZkNGNh";
+const CLASSIC_SUNCUT = "ZTViOTQyMDY0YjA3";
+const CLASSIC_RIVER = "YTEyYzAxNzUyNWZi";
+const RUIDIUM_ELEPHANT = "OGJhMzkyYzkzMjMw";
+const INVISIBLE_STALKER = "ZWVlODYwM2VmZjBi";
+const ASSASSIN = "NjFmNWZiZDE3NGI0";
+const KNIGHT = "NWNjNTdjY2M1NzU3";
+const EXCAVATOR = "NmViY2QwZDE3Zjg5";
+const CITY_GUARD = "NzcwMjA4NDE1M2Yz";
+const COMMONER = "YzNmMzdhZmM3NzZj";
+const SHIRA = "OWI4ZmUyYmVlZDAx";
+const OPHIDAS = "YWNlNmRjNzFmNGMz";
+const ARADRINE = "ZTRlZmEwZDBmMWI1";
+
+/** PNG di Ank'Harel senza scheda propria: [nome, attore del libro da copiare]. Question viene dal capitolo 3. */
+const CHAPTER4_NPCS = [
+  ["Iwo Zalarre", "OWE2OWE0ZWUxMTll"],
+  ["Contabile Khime", "ZjYwOTJlNGIzZGIy"],
+  ["Carliale Kroogan", EXCAVATOR],
+  ["Adima Shemsilver", "ZWYyNzBmNDFhNTQ0"],
+  ["Anbara Flintbreaker", "ODQ4ZTk4ZTdlMDBj"],
+  ["Idris Lornen", "ODQ4ZTk4ZTdlMDBj"],
+  ["Vigilante Byron", "NTRiOGIwODIyMzlj"],
+  ["Superstite del Consortium", "OGJiNWRlYzdkZGIw"]
+];
+
+/** Token del capitolo 4, per chiave della mappa (formato di placeTokens; level è il nome del piano). Si vede solo chi è di casa. */
+function chapter4Tokens() {
+  const small = isSmallParty();
+  const neutral = { disposition: 0 };
+  const seen = { disposition: 0, hidden: false };
+  const npc = name => game.actors.find(a => [3, 4].some(n => a.getFlag(MODULE_ID, `chapter${n}`) === name))?.id;
+  const { ayo, dermot, galsariad, maggie } = RIVALS_TIER2;
+  // I punti ferita ridotti valgono solo per il token: la scheda del maestro del Consortium resta intera.
+  const tired = value => ({ ...tokenHp(value), actorLink: false });
+  return {
+    "cap4-suncut": [
+      ["Toqzw52kBH08GG0Q", 1440, 2880, 1, seen],                                   // Rerosha
+      ["ucl8XYNYIESYWpfv", 2640, 2520, 1, seen],                                   // Amkezne
+      [INVISIBLE_STALKER, 3120, 3480, 1, { name: "Cacciatore di Amkezne" }],
+      ["cUOKqfWJJBGBMlGi", 3240, 3840, 1, { ...seen, ...(small && tired(45)) }],   // Satzrak
+      ["ikR7CBiXUMERJlEe", 3960, 3960, 1, { ...neutral, ...tired(64) }],           // Khelkur, svuotato dall'esperimento
+      ["8krTHH2G5l0SY3jQ", 3000, 4200, 1, neutral],                                // Vrill
+      [ARADRINE, 3120, 4200, 1, neutral],
+      [ALOYSIA, 3240, 4200, 1, neutral],
+      [npc("Superstite del Consortium"), 3720, 4800, 1, neutral],
+      [RUIDIUM_ELEPHANT, 1320, 2040, 3, { name: "Elefante (statuetta)" }],         // Davanti al Bone Garden
+      [RUIDIUM_ELEPHANT, 2520, 2040, 3, { name: "Elefante (statuetta), missione 3" }],
+      [RUIDIUM_ELEPHANT, 3480, 2040, 3, { ...tokenHp(small ? 46 : 69), name: "Elefante di polvere" }],
+      ...tokenCopies(CITY_GUARD, [[480, 1920], [480, 2160], [720, 2040]], seen),
+      ...tokenCopies(COMMONER, [[1800, 2040], [2160, 2040], [3120, 2160], [4200, 2400], [4320, 3000], [2040, 3240]], seen)
+    ],
+    "cap4-sigil": [
+      ["FT9ngypdylGEMVK6", 210, 1470, 1, seen],                                    // Jor Raashid, S1
+      ["IfXVE9U9xnTMSPDc", 2520, 1120, 1, seen],                                   // Kareema, S4
+      ...tokenCopies("M2QyNDk4NGVkZTk1", [[2100, 700], [2240, 700], [2380, 700], [2100, 1260], [2240, 1260], [2380, 1260]]),
+      [ASSASSIN, 3080, 1190, 1, small ? tokenHp(60) : {}],                         // Uno solo attacca: l'altro scappa con la notizia
+      ["Mjc1ODU2YjE2YTlm", 1890, 1050, 1],                                         // Cryon, all'uscita
+      ...tokenCopies(EXCAVATOR, [[1820, 980], [1820, 1120]].slice(0, small ? 1 : 2)),
+      ...tokenCopies(KNIGHT, [[3080, 1680], [3080, 1750], [3080, 1820], [3080, 1890], [3080, 1960]], { ...neutral, name: "Hand of Ord" }),
+      [OPHIDAS, 2310, 1540, 1, neutral],                                           // S5
+      [SHIRA, 3850, 1540, 1, neutral],                                             // S7
+      [PROLIX, 1260, 770, 1, neutral],                                             // S2, all'arrivo
+      [npc("Question"), 1330, 770, 1, neutral],
+      ["txYPCceRqlTh0dHu", 350, 1400, 1, neutral],                                 // Lymmle
+      [npc("Anbara Flintbreaker"), 70, 1400, 1, neutral],
+      [npc("Idris Lornen"), 140, 1330, 1, neutral],
+      [npc("Contabile Khime"), 3640, 2170, 1, neutral]                             // La biblioteca fa da Omnival Library
+    ],
+    "cap4-lucks-run": [
+      ["jrIxEv0nXqoSwJxU", 1440, 2160, 1, seen],                                   // Nedosi
+      [npc("Adima Shemsilver"), 840, 480, 1, seen],
+      ...tokenCopies(CITY_GUARD, [[1320, 3360], [3120, 1560], [3960, 3720], [2160, 2040]], seen),
+      ...tokenCopies(COMMONER, [[1320, 1560], [2160, 1320], [1440, 2880], [3360, 2040], [3600, 3480], [2760, 3840]], seen),
+      ["NDkwYWY1ZTQ0NmI5", 1560, 1680, 1, neutral],                                // Koris, al tavolo delle carte
+      ["inEvIosqUi7EKiU8", 2880, 3840, 1, neutral],                                // Ena, ai dadi
+      ["asCEkR86mouXWdjl", 1560, 2400, 1, neutral],                                // Duskwood, vicino a Nedosi
+      ...tokenCopies(CITY_GUARD, [[2400, 2280], [3360, 2280], [2400, 3120], [3360, 3120]], { ...seen, level: "Secondo piano" })
+    ],
+    "cap4-kruuk": [
+      ["yUu0A42mYlof4Z4e", 1540, 560, 1, seen],                                    // Kruuk, Q1a
+      ["OWUwM2IwNzgyNDJm", 1610, 980, 1, neutral]                                  // Ashann, un'ora dopo il tramonto
+    ],
+    "cap4-life-dome": [
+      [npc("Carliale Kroogan"), 2640, 5040, 1, seen],
+      [INVISIBLE_STALKER, 1800, 5280, 1],                                          // Nel canale, dopo l'ondata
+      [INVISIBLE_STALKER, 2160, 5160, 1, small ? tokenHp(52) : {}]                 // Entra dopo: vedi la scheda
+    ],
+    "cap4-mentor": [
+      [npc("Iwo Zalarre"), 2400, 960, 1, { ...seen, level: "Primo piano" }],       // Sulla balconata
+      ["MjVlMjQ3ODhmNGY1", 2400, 2160, 1, { ...seen, level: "Primo piano" }],      // Jamil, nello studio
+      [npc("Question"), 1680, 1920, 1, neutral],
+      [OPHIDAS, 480, 1320, 1, neutral]                                             // Legge in sala, sotto la balconata
+    ],
+    "cap4-teres": [
+      ["MjgzMDFlMWVhY2Zh", 2880, 240, 1, seen],                                    // Alakritos, per il tè
+      [PROLIX, 2760, 480, 1, neutral]
+    ],
+    "cap4-aradrine": [[ARADRINE, 1560, 1080, 1, neutral]],
+    // [P] La locanda dei rivali.
+    "cap4-step-aside": [
+      [ayo, 1080, 840, 1, neutral],
+      [dermot, 1080, 1080, 1, neutral],
+      [galsariad, 1320, 1680, 1, neutral],
+      [maggie, 960, 1320, 2, neutral]
+    ]
+  };
+}
+
+/** Pin in più sulle strade: [mappa, diario del libro, testo, x, y]. */
+const CHAPTER4_PINS = [
+  ["cap4-suncut", "NzRmZjVlZTQxOGY3", "Missione 1 dell'Allegiance: Consegnare la statuetta", 1500, 2340],
+  ["cap4-suncut", "NWVkMGQxZTJhZWMz", "Missione 3 del Cobalt Soul: Elefanti scatenati", 3300, 2340],
+  ["cap4-sigil", "MGNhNzMxOTYwZTk0", "Missione 1 del Cobalt Soul: Il cultista di Zehir", 2590, 1820],
+  ["cap4-sigil", "YWYyNDRjMDMzNzdh", "Missione 3 dell'Allegiance: Gli emissari di Prolix", 385, 1540]
+];
+
+/** La scheda su un pin Remix doppio, o su uno nuovo in fila con gli altri; poi i pin delle missioni. */
+async function prepareCityPins(key, scene, sheet, theory) {
+  const level = scene._source.initialLevel ?? undefined;
+  const size = scene.grid.size;
+  const pin = (page, text, x, y, icon) => ({ entryId: page.parent.id, pageId: page.id, x, y, text, iconSize: 40, levels: level ? [level] : [],
+    texture: { src: MAP_PIN_ICONS[icon] }, flags: { [MODULE_ID]: { [MAP_FLAG]: true } } });
+  const updates = [], extra = [];
+  if ( sheet && !scene.notes.some(n => n.pageId === sheet.id) ) {
+    const [, double] = theory ? scene.notes.filter(n => n.pageId === theory.id) : [];
+    const row = scene.notes.filter(n => n.y === size * 1.5).length;
+    if ( double ) updates.push({ _id: double.id, entryId: sheet.parent.id, pageId: sheet.id, text: sheet.name });
+    else extra.push(pin(sheet, sheet.name, size * (1.5 + row), size * 1.5, "remix"));
+  }
+  for ( const [, entryId, text, x, y] of CHAPTER4_PINS.filter(([map]) => map === key) ) {
+    const page = game.journal.get(entryId)?.pages.find(p => p.type === "text");
+    if ( page && !scene.notes.some(n => n.entryId === entryId) ) extra.push(pin(page, text, x, y, "book"));
+  }
+  // Nel catalogo il pin di «Un fantasma tra noi» è sul Crystal Chateau: il santuario è S7.
+  const ghost = (key === "cap4-sigil") && scene.notes.find(n => (n.entryId === "OTBkN2RlYWE3ZThl") && (n.x === 595) && (n.y === 1925));
+  if ( ghost ) updates.push({ _id: ghost.id, x: 3815, y: 1295 });
+  if ( updates.length ) await scene.updateEmbeddedDocuments("Note", updates);
+  if ( extra.length ) await scene.createEmbeddedDocuments("Note", extra);
+}
+
+/** Scale tra i piani: [mappa, chiave, nome, piani, rettangoli]. */
+const CHAPTER4_STAIRS = [
+  ["cap4-lucks-run", "terra", "Scalinate mobili", ["Piano terra", "Primo piano"], [[360, 1680, 520, 1080]]],
+  ["cap4-lucks-run", "caveau", "Scala verso il caveau", ["Primo piano", "Secondo piano"], [[3960, 2400, 240, 600]]],
+  ["cap4-mentor", "biblioteca", "Scale della biblioteca", ["Piano terra", "Primo piano"], [[1680, 480, 480, 360], [2640, 480, 480, 360]]]
+];
+
+/** Una scala tra due piani della stessa scena (changeLevel, v14): i piani si indicano per nome. */
+async function linkFloors(scene, link, name, floors, areas, disabled = false) {
+  const levels = floors.map(f => scene.levels.find(l => l.name === f)?.id).filter(id => id);
+  if ( levels.length === floors.length ) await ensureBehavior(await ensureRegion(scene, link, name, areas, levels), "changeLevel", "Scala", {}, disabled);
+}
+
+/** Collega i piani e la scala della Relic Hall col caveau. */
+async function linkCityStairs(scenes) {
+  const open = key => { const s = scenes.get(key); return s && !s.getFlag(MODULE_ID, "locked") ? s : null; };
+  for ( const [key, link, name, floors, areas] of CHAPTER4_STAIRS ) {
+    const scene = open(key);
+    if ( scene ) await linkFloors(scene, `chapter4-${link}`, name, floors, areas);
+  }
+  const hall = open("cap4-sigil"), vault = open("cap4-relic-hall");
+  if ( !hall || !vault ) return;
+  const down = await ensureRegion(hall, "chapter4-hall", "S4 · Scala del seminterrato", [[2870, 1120, 140, 140]], [hall._source.initialLevel]);
+  const up = await ensureRegion(vault, "chapter4-vault", "Scala verso la Relic Hall", [[1560, 840, 120, 240]], [vault._source.initialLevel]);
+  await ensureBehavior(down, "teleportToken", "Passaggio", teleportTo(up));
+  await ensureBehavior(up, "teleportToken", "Passaggio", teleportTo(down));
+}
+
+/**
+ * Nelle mappe del libro: neutrale chi non è un nemico; con tre personaggi toglie e indebolisce i token indicati.
+ * Le scene bloccate, o con dentro i personaggi, non si toccano; i token già rivelati nemmeno, salvo visible.
+ */
+async function fixClassic(ids, friends, { remove = [], hp = {}, visible = false }) {
+  for ( const id of ids ) {
+    const scene = game.scenes.get(id);
+    if ( !scene || scene.getFlag(MODULE_ID, "locked") || scene.tokens.some(t => t.actor?.hasPlayerOwner) ) continue;
+    const updates = scene.tokens.filter(t => friends.includes(t.actorId) && (t.disposition === CONST.TOKEN_DISPOSITIONS.HOSTILE))
+      .map(t => ({ _id: t.id, disposition: 0 }));
+    if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates);
+    if ( !isSmallParty() ) continue;
+    const untouched = scene.tokens.filter(t => visible || t.hidden);
+    const extras = untouched.filter(t => remove.includes(t.id)).map(t => t.id);
+    if ( extras.length ) await scene.deleteEmbeddedDocuments("Token", extras);
+    for ( const t of untouched.filter(t => t.actor?.system.attributes.hp.value > hp[t.id]) ) {
+      await t.actor.update({ "system.attributes.hp.value": hp[t.id] });
+    }
+  }
+}
+
+/** Una prova o una lettera da consegnare ai giocatori: [nome, icona, testo]. */
+const paper = ([name, img, text]) => ({ name, type: "loot", img: `icons/sundries/${img}.webp`, system: { description: { value: text } } });
+const RUIDIUM_GIFTS = "<p>Finché lo porti con te respiri sott'acqua e hai una velocità di nuotare pari alla tua velocità.</p>";
+const RUIDIUM_WEAPON = `${RUIDIUM_GIFTS}<p>Chi colpisci subisce altri 2d6 danni psichici. Con un 1 naturale al tiro per colpire fai un tiro salvezza su Carisma con CD 20: se lo fallisci subisci 1 livello di indebolimento e il ruidium ti corrompe.</p>`;
+/** L'attacco di un'arma che aggiunge danni di un altro tipo. */
+const extraDamage = (number, denomination, type) => ({ netherdeepAttack: { _id: "netherdeepAttack", type: "attack", damage: { includeBase: true, parts: [{ number, denomination, types: [type] }] } } });
+
+const CHAPTER4_ITEMS = [
+  // Il testo del libro descrive la statuetta sana, che obbedisce: questa no.
+  { name: "Statuetta dell'elefante (ruidium)", type: "equipment", img: "icons/commodities/treasure/figurine-boar.webp",
+    system: { ...WONDROUS, rarities: ["rare"], identified: false,
+      description: { value: "<p>Attivata, diventa un elefante di ruidium che non obbedisce a nessuno. A 0 punti ferita torna statuetta e dorme per sette giorni.</p>" },
+      unidentified: { name: "Elefante di marmo", description: "<p>Una statuina grande quanto un pugno. Il marmo è percorso da venature rosse, tiepide al tatto.</p>" } } },
+  // Le pagine del libro dicono che cosa succede al ruidium nel finale: qui il testo è nostro.
+  { name: "Spada corta di ruidium", type: "weapon", img: "icons/weapons/swords/sword-broad-red.webp",
+    system: { type: { value: "martialM", baseItem: "shortsword" }, rarities: ["veryRare"], proficient: null, properties: ["fin", "lgt", "mgc"],
+      attunement: "required", identified: false, damage: { base: { number: 1, denomination: 6, types: ["piercing"] } },
+      activities: extraDamage(2, 6, "psychic"),
+      description: { value: RUIDIUM_WEAPON },
+      unidentified: { name: "Spada corta venata di rosso", description: "<p>Una lama color ruggine, attraversata da vene rosse. Vicino all'elsa l'aria ronza.</p>" } } },
+  { name: "Anello della furia rossa", type: "equipment", img: "icons/equipment/finger/ring-cabochon-silver-red.webp",
+    system: { type: { value: "ring" }, rarities: ["veryRare"], properties: ["mgc"], attunement: "required", identified: false,
+      description: { value: `${RUIDIUM_GIFTS}<p>La sua ira e il suo prezzo sono nella pagina @UUID[JournalEntry.OTIyMTU1NzRlNTU4]{Anello della furia rossa}, che consulta il DM.</p>` },
+      unidentified: { name: "Anello d'argento con una striscia rossa", description: "<p>Un anello semplice. La striscia di metallo rosso sembra pulsare.</p>" } } },
+  { name: "Distintivo dell'Allegiance", type: "loot", img: "icons/commodities/treasure/token-engraved-blue.webp",
+    system: { description: { value: "<p>Una placca smaltata con un occhio aperto. Chi sorveglia le Fauci di Cael Morrow la vuole vedere prima di farti passare.</p>" } } },
+  ...[
+    ["Lettera d'incarico di Lymmle", "documents/document-sealed-signatures-red", "<p>Chiede di ritirare al Bone Garden un elefante di marmo rubato all'Allegiance e di portarlo al custode Raashid. «La proprietaria è avvisata, non ci saranno storie.»</p><p>Firmato: <em>professoressa Lymmle Wist</em>.</p>"],
+    ["Registro di Rerosha", "books/book-simple-brown", "<p>Acquisti e vendite del Bone Garden, in una grafia piena di disegnini. Una riga è sottolineata due volte: «Elefante di marmo, venature rosse. Da Old Man Kruuk, River District.»</p>"],
+    ["Libro mastro di Kruuk", "books/book-embossed-bound-brown", "<p>«Dalla professoressa, tramite il Pesce: un elefante di marmo (venduto, Rerosha), una spada corta rossa (da vendere), un anello rosso (restituito).»</p>"],
+    ["Ricevuta di Mystic Pursuits", "documents/document-torn-diagram-tan", "<p>Componenti per un rituale di evocazione dell'aria, due dosi. Pagati in anticipo. Cliente: <em>L. Wist, Crystal Chateau</em>.</p>"],
+    ["Inventari delle spedizioni Wist", "documents/document-official-capital", "<p>Copie degli elenchi dei reperti di Cael Morrow. Alcune righe sono cancellate, altre lasciate a metà. Tutte le pagine rovinate vengono da spedizioni guidate da Lymmle Wist.</p>"],
+    ["Lettera di Dendarron", "documents/document-torn-diagram-tan", "<p>Il maestro Dendarron avvisa Khelkur: la spedizione verso lo squarcio di Cael Morrow è stata massacrata da un aboleth che si fa chiamare Alyxian, e si è salvato uno solo. La chiave dello squarcio è perduta; una spia la sta cercando. Laggiù c'è l'unica fonte nota di ruidium. «Sgombera il First Eclipse prima che arrivino le Hands of Ord.»</p>"],
+    ["Lettera mai spedita di Ophidas", "scrolls/scroll-plain-tan", "<p>Alla Cerberus Assembly. Laurin Ophidas ammette di aver rubato un bastone a un suo superiore e offre di restituirlo, purché smettano di dargli la caccia. «I due sui tetti li ho visti. Non sono venuti per me?»</p>"],
+    ["Offerta dei Sentinels a Koris", "documents/document-sealed-signatures-red", "<p>Un compenso generoso per un elefante di marmo, «ovunque si trovi». Nessuna firma, solo un occhio chiuso disegnato a penna.</p>"]
+  ].map(paper),
+  { name: "Pigmenti meravigliosi di Nolzur", entry: "MDZmOTQ1MjU0NDA0", type: "equipment", img: "icons/tools/hand/brush-paint-brown-white.webp",
+    system: { ...WONDROUS, rarities: ["veryRare"] } },
+  { name: "Bacchetta delle meraviglie", entry: "ODBhZWIxNDQ3MmU3", type: "equipment", img: "icons/weapons/wands/wand-gem-purple.webp",
+    system: { type: { value: "wand" }, rarities: ["rare"], properties: ["mgc"], attunement: "required",
+      uses: { max: "7", recovery: [{ period: "dawn", type: "formula", formula: "1d6 + 1" }] } } },
+  { name: "Pietre dei messaggi", entry: "OGExOTBmNzU3Njcz", type: "equipment", img: "icons/commodities/stone/engraved-symbol-water-grey.webp",
+    system: { ...WONDROUS, rarities: ["uncommon"], uses: { max: "1", recovery: [{ period: "dawn", type: "recoverAll" }] } } },
+  { name: "Orecchino del messaggio", entry: "NDJmNDdjNWI1ZWE3", type: "equipment", img: "icons/equipment/finger/ring-cabochon-silver-gold-red.webp",
+    system: { ...WONDROUS, rarities: ["common"], uses: { max: "5", recovery: [{ period: "dawn", type: "formula", formula: "1d4 + 1" }] } } },
+  { name: "Cappello del camuffamento", entry: "YzA4NTA5MDFmMjQw", type: "equipment", img: "icons/equipment/head/hat-belted-purple.webp",
+    system: { ...WONDROUS, rarities: ["uncommon"], attunement: "required" } },
+  { name: "Pozione di forma gassosa", entry: "ZWYyMWM3OTI1N2Q2", type: "consumable", img: "icons/consumables/potions/potion-tube-corked-bubbling-green.webp",
+    system: { type: { value: "potion" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Polvere della scomparsa", entry: "ZWRjZDZhMmE5OTEx", type: "consumable", img: "icons/containers/bags/coinpouch-leather-grey.webp",
+    system: { type: { value: "trinket" }, rarities: ["uncommon"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Borsa conservante", entry: "NDM4ZWU2NTUwNjc0", type: "container", img: "icons/containers/bags/pack-leather-black-brown.webp",
+    system: { rarities: ["uncommon"], properties: ["mgc", "weightlessContents"], capacity: { weight: { value: 250, units: "kg" } } } },
+  { name: "Bastone della vipera", entry: "ZWUzNmRlN2NlMDg4", type: "weapon", img: "icons/weapons/staves/staff-animal-skull.webp",
+    system: { type: { value: "simpleM", baseItem: "quarterstaff" }, rarities: ["uncommon"], proficient: null, properties: ["ver", "mgc"], attunement: "required",
+      damage: { base: { number: 1, denomination: 6, types: ["bludgeoning"] }, versatile: { number: 1, denomination: 8, types: ["bludgeoning"] } } } }
+];
+
+const CHAPTER4_SOUNDS = [
+  ["Strade di Ank'Harel", "environment/voices/loops/town-voices.ogg", 0.4],
+  ["First Eclipse, Step Aside", "environment/voices/loops/crowd-hall-murmur.ogg", 0.4],
+  ["Luck's Run", "environment/voices/loops/crowd-murmur.ogg", 0.4],
+  ["Life Dome e canali", "environment/water/loops/large-water-fountain.ogg", 0.4],
+  ["Biblioteche e Relic Hall", "environment/interiors/loops/footsteps-hall.ogg", 0.3],
+  ["Notte al santuario", "environment/wind/loops/whisper-wind.ogg", 0.4],
+  ["Tensione: pedinamenti e furti", "Music/ancient-ruins/cello-1-tension.ogg", 0.4],
+  ["Elefanti al bazar", "environment/voices/loops/crowd-panic-1.ogg", 0.4],
+  ["Scontro", "Music/raider-combat/big-drum-hits-1.ogg", 0.5]
+];
+
+/** All'avvio prepara il capitolo 4 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map del Suncut Bazaar). */
+async function prepareChapter4() {
+  const scenes = new Map(game.scenes.filter(s => s.getFlag(MODULE_ID, MAP_FLAG)?.startsWith?.("cap4-"))
+    .map(s => [s.getFlag(MODULE_ID, MAP_FLAG), s]));
+  const bazaar = scenes.get("cap4-suncut");
+  if ( !bazaar || bazaar.getFlag(MODULE_ID, "chapter4") || bazaar.getFlag(MODULE_ID, "locked") ) return;
+  const audio = await createChapterContent(4, { npcs: CHAPTER4_NPCS, items: CHAPTER4_ITEMS, sounds: CHAPTER4_SOUNDS });
+  const sheet = modulePage("52-scheda-dm-capitolo-4.html");
+  const theory = modulePage("34-contese-di-ankharel.html");
+  for ( const [key, tokens] of Object.entries(chapter4Tokens()) ) {
+    const scene = scenes.get(key);
+    if ( !scene || scene.getFlag(MODULE_ID, "locked") ) continue;
+    await prepareCityPins(key, scene, sheet, theory);
+    await placeTokens(scene, tokens);
+  }
+  await linkCityStairs(scenes);
+  await fixClassic([CLASSIC_SIGIL, CLASSIC_SUNCUT, CLASSIC_RIVER], [PROLIX, SHIRA, KNIGHT, CITY_GUARD, COMMONER, ALOYSIA, ARADRINE, "OGJiNWRlYzdkZGIw"], {
+    remove: ["ZmJkOGYwOGIyNmU3"], hp: { NTdiNjIyNTNiMDcy: 60, MDU0ZGFlYjIzZDUz: 46, ZjA4ODM2OTdiMjhm: 52 }  // Scavatore; assassino, elefante di polvere, secondo cacciatore
+  });
+  await bazaar.setFlag(MODULE_ID, "chapter4", true);
+  await whisperGM(`<h3>Capitolo 4 pronto</h3><p>Le battle map di Ank'Harel hanno token, scale e pin. PNG e oggetti sono nelle cartelle «Cap4_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 5: Cael Morrow                     */
+/* -------------------------------------------- */
+
+const CLASSIC_CAEL = "MGIxNDFkMjY1YWIw";
+const SCHOLAR = "YjY4ZGM2ZDlhZGZj";
+const GHOST = "ZGI1YjNmMmJjYzdj";
+const SPECTRE = "MmJjODc1NzBkOGY3";
+const INSIGHT = "ZDc5MWQ1OTU3YzA0";
+const GALEOKAERDA = "ZDQzZTJmYzQ2OTI2";
+const OLARA = "OTJkOTEyY2NiMWJj";
+const XOT = "NTk1Nzc5YTU4Yjhk";
+const SCRIBBLE = "YThkNWViYjEyZGE2";
+const RIVALS_TIER3 = ["YTEwODQxNmU1YzM1", "OWVmNzQwZTlhOGZl", "OTcwMjVkYjI5YmUz", "ZjMzOGNkNDczNDEz"];
+
+/** L'Avamposto della Soglia non ha una battle map: Edda resta nella cartella, senza token. */
+const CHAPTER5_NPCS = [["Edda Quillwater", "ZTc4ODVhZWY4MDM1"]];
+
+/** Token della città (formato di placeTokens). Si vede solo chi è di casa. */
+function chapter5Tokens() {
+  const small = isSmallParty();
+  const neutral = { disposition: 0 };
+  const seen = { disposition: 0, hidden: false };
+  const tired = value => ({ ...tokenHp(value), actorLink: false });
+  const { ayo, dermot, galsariad, maggie } = RIVALS_TIER2;
+  return [
+    ["ctPdhYPUEkRHLMJD", 3600, 720, 1, seen],                                       // M1, Gortag
+    ["X3LLgtvskDAaMI7q", 2880, 1080, 1, seen],                                      // M2, Kal
+    ["KarNqr3RoZZkaoRB", 2940, 1080, 1, seen],                                      // M2, Nadiya
+    [INSIGHT, 2340, 1080, 1, seen],                                                 // M3
+    [XOT, 2460, 900, 1, seen],
+    [SCRIBBLE, 2400, 1140, 1, seen],
+    ["NjBlMThjNTE1NTEz", 1920, 2280, 3, small ? tokenHp(94) : {}],                  // M5a, squalo: entra se cede la chiave di volta
+    [OLARA, 1320, 2760, 1, seen],                                                   // M6
+    ["MzNlZGE2ZWNmNWM4", 1140, 2880, 1, { ...neutral, ...tired(20) }],              // M6, Irvan ferito [P]
+    [GALEOKAERDA, 2040, 3900, 1, neutral],                                          // M7a
+    ["KVf8BF30Pdz0BnGP", 1920, 4260, 2, { ...neutral, ...(small && tired(71)) }],   // M7a, Crescent: l'ha già morso lo squalo [P]
+    ["ZmM4NDkxNDExZmIw", 1560, 3780, 1],                                            // M7b, sorrowfish
+    ...tokenCopies(GHOST, [[1440, 4980], [1500, 5100], [1620, 5040]], neutral),     // M8
+    ...tokenCopies("MTRjMWRjOTk5OWM0", [[3360, 5160], [3120, 5580], [3420, 5340]].slice(0, small ? 2 : 3)), // M10
+    ["Y2E5NmNlM2I5ZDIw", 3240, 3480, 2],                                            // M11, aboleth Alyxian
+    ...tokenCopies("MWEwOGZlMWY3ZGFl", [[2820, 3720], [3120, 4140]]),
+    ["MWI4NjkyNGUxMjU2", 4080, 5280, 3, small ? tokenHp(110) : {}],                 // M13, death embrace
+    [ayo, 3600, 5280, 1, neutral],                                                  // Davanti alla villa
+    [dermot, 3660, 5400, 1, neutral],
+    [galsariad, 3600, 5520, 1, neutral],
+    [maggie, 3840, 5040, 2, neutral],
+    ["JwU33rKQwiRN9lWf", 4080, 3780, 1, neutral],                                   // M14, Beltreath
+    ["KS8rjoTKwbDGRqI6", 4080, 3660, 1, neutral],                                   // M14, Hadarai
+    ...tokenCopies(SPECTRE, [[3960, 3600], [3960, 3720], [3960, 3840], [4080, 3900], [4200, 3840], [4260, 3720], [4260, 3600], [4140, 3540]], neutral),
+    ["YWE4Zjc2NGU5M2U0", 3900, 1680, 2]                                             // M16, un bloodfin solo
+  ];
+}
+
+/** Porte disegnate sulla mappa dove il muro è intero: [nome, muro, inizio e fine della porta, stato]. */
+const CAEL_DOORS = [
+  ["M7 · Porta verso M8", [1254, 4620, 1806, 4620], [1620, 4620, 1680, 4620], 0],
+  ["M7 · Porta verso il tempio", [1806, 4620, 1800, 4434], [1804, 4560, 1802, 4500], 0],
+  ["M9 · Arco del tempio", [2454, 5172, 2874, 5172], [2613, 5172, 2733, 5172], 2]  // Chiuso a chiave: lo apre il GM quando c'è un devoto di Corellon
+];
+
+/** Apre le porte mancanti e mura quella a nord del tempio, dietro la statua. Col flag «map» un reimport rifà i muri da capo. */
+async function openCaelDoors(scene) {
+  const wall = c => scene.walls.find(w => String(w.c) === String(c));
+  for ( const [name, c, door, ds] of CAEL_DOORS ) {
+    const whole = wall(c);
+    if ( !whole ) continue;
+    const piece = { levels: [...whole.levels], flags: { [MODULE_ID]: { [MAP_FLAG]: true, chapter5: name } } };
+    if ( !scene.walls.some(w => w.getFlag(MODULE_ID, "chapter5") === name) ) await scene.createEmbeddedDocuments("Wall", [
+      { ...piece, c: door, door: 1, ds }, { ...piece, c: [door[2], door[3], c[2], c[3]] }
+    ]);
+    await scene.updateEmbeddedDocuments("Wall", [{ _id: whole.id, c: [c[0], c[1], door[0], door[1]] }]);
+  }
+  const north = wall([2604, 4368, 2736, 4368]);
+  if ( north?.door ) await scene.updateEmbeddedDocuments("Wall", [{ _id: north.id, door: 0 }]);
+}
+
+/** Nome, icona e dati comuni degli oggetti di ruidium. */
+const ruidiumItem = (name, type, img, veiled, look, system) => ({ name, type, img, system: { rarities: ["veryRare"], attunement: "required", identified: false,
+  ...system, unidentified: { name: veiled, description: `<p>${look}</p>` } } });
+
+const CHAPTER5_ITEMS = [
+  { name: "Gioiello delle Tre Preghiere (esaltato)", entry: "MGYyYmVjZGYxMDA5", type: "equipment", img: "icons/equipment/neck/necklace-astrology-sun-gold.webp",
+    system: { ...WONDROUS, rarities: ["legendary"], attunement: "required", uses: { max: "7", recovery: [{ period: "dawn", type: "recoverAll" }] } } },
+  // Le pagine del libro dicono che cosa succede al ruidium nel finale: qui il testo è nostro.
+  ruidiumItem("Ascia bipenne di ruidium (la Chiave)", "weapon", "icons/weapons/axes/axe-double-simple-red.webp", "Ascia bipenne venata di rosso",
+    "Il ruidium corre lungo la lama come una rete di vene. Vibra, e tira verso est.",
+    { type: { value: "martialM", baseItem: "greataxe" }, proficient: null, properties: ["hvy", "two", "mgc"],
+      damage: { base: { number: 1, denomination: 12, types: ["slashing"] } }, activities: extraDamage(2, 6, "psychic"), description: { value: RUIDIUM_WEAPON } }),
+  ruidiumItem("Scudo di ruidium", "equipment", "icons/equipment/shield/heater-steel-crystal-red.webp", "Scudo venato di rosso",
+    "Filamenti rossi attraversano il metallo, tiepidi anche nell'acqua gelida.",
+    { type: { value: "shield", baseItem: "shield" }, armor: { value: 2 }, proficient: null, properties: ["mgc"],
+      description: { value: `${RUIDIUM_GIFTS}<p>Hai resistenza ai danni psichici. Quando ne subisci mentre impugni lo scudo, con la reazione puoi farli subire a un'altra creatura che vedi entro 9 metri. Ogni volta che lo fai, tira un salvezza su Carisma con CD 20: se lo fallisci subisci 1 livello di indebolimento e il ruidium ti corrompe.</p>` } }),
+  { name: "Spilla dello scudo", entry: "OGNhZDJhOTU1ZTYw", type: "equipment", img: "icons/equipment/neck/amulet-round-engraved-blue.webp",
+    system: { ...WONDROUS, rarities: ["uncommon"], attunement: "required" } },
+  { name: "Scudo sentinella", entry: "OTIzZmVhMzlkMzZl", type: "equipment", img: "icons/equipment/shield/targe-copper-eye.webp",
+    system: { type: { value: "shield", baseItem: "shield" }, armor: { value: 2 }, proficient: null, rarities: ["uncommon"], properties: ["mgc"] } },
+  { name: "Spada lunga marchio del gelo", entry: "ZmYzMzJkODc0NjZm", type: "weapon", img: "icons/weapons/swords/sword-guard-blue.webp",
+    system: { type: { value: "martialM", baseItem: "longsword" }, rarities: ["veryRare"], proficient: null, properties: ["ver", "mgc"], attunement: "required",
+      damage: { base: { number: 1, denomination: 8, types: ["slashing"] }, versatile: { number: 1, denomination: 10, types: ["slashing"] } },
+      activities: extraDamage(1, 6, "cold") } },
+  { name: "Anello delle stelle cadenti", entry: "MDYzN2U5ZjFlNzc1", type: "equipment", img: "icons/equipment/finger/ring-band-engraved-silver-teal.webp",
+    system: { type: { value: "ring" }, rarities: ["veryRare"], properties: ["mgc"], attunement: "required",
+      uses: { max: "6", recovery: [{ period: "dawn", type: "formula", formula: "1d6" }] } } },
+  { name: "Anello dell'ariete", entry: "YmY1NTBmYjZkYWQ1", type: "equipment", img: "icons/equipment/finger/ring-band-engraved-spirals-gold.webp",
+    system: { type: { value: "ring" }, rarities: ["rare"], properties: ["mgc"], attunement: "required",
+      uses: { max: "3", recovery: [{ period: "dawn", type: "formula", formula: "1d3" }] } } },
+  { name: "Bolla respiratoria", entry: "OGI0ZjQ4NTM0OWM2", type: "equipment", img: "icons/magic/water/orb-water-bubbles-blue.webp",
+    system: { ...WONDROUS, rarities: ["common"], quantity: 2, uses: { max: "1", recovery: [{ period: "dawn", type: "recoverAll" }] } } },
+  { name: "Tavoletta del teletrasporto", entry: "ZWRhMGY2MDI5ZDUz", type: "consumable", img: "icons/commodities/stone/engraved-symbol-water-grey.webp",
+    system: { type: { value: "trinket" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Pergamena di teletrasporto", entry: "ZjM1NjAwMjk2NzE1", type: "consumable", img: "icons/sundries/scrolls/scroll-plain-tan.webp",
+    system: { type: { value: "scroll" }, rarities: ["veryRare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Pozione di guarigione suprema", entry: "MzA4NWE1ODFmZjI3", type: "consumable", img: "icons/consumables/potions/bottle-round-corked-red.webp",
+    system: { type: { value: "potion" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Pozione di eroismo", entry: "ODIzOTkyN2FiNjhl", type: "consumable", img: "icons/consumables/potions/bottle-round-corked-blue.webp",
+    system: { type: { value: "potion" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true } } },
+  { name: "Alghe di Olara", type: "consumable", img: "icons/consumables/plants/kelp-fern-glowing-green.webp",
+    system: { type: { value: "food" }, rarities: ["common"], quantity: 4, price: { value: 50, denomination: "gp" }, uses: { max: "1", autoDestroy: true },
+      description: { value: "<p>Chi ne mastica una manciata respira sott'acqua e nuota a 9 metri per 8 ore. Sanno di ferro e di limone.</p>" } } },
+  ...[
+    ["Tavoletta di Alyxian", "documents/document-worn-symbol-brown", "<p>Argilla incisa in celestiale. Chi scrive sa che le mura sono cadute e che la gente lo chiama «Apotheon». Non crede di meritarlo, ma porterà quel nome se basta a dare coraggio agli altri. Chiede soltanto che quel giorno non venga dimenticato.</p><p>Sul retro, un disegno: una lama dalle venature rosse taglia un velo nero.</p>"],
+    ["Catechismi firmati Hadarai", "documents/document-symbol-triangle-pink", "<p>Preghiere a Corellon, copiate dai monaci. In fondo a ogni tavoletta c'è la stessa firma: <em>Hadarai, sacerdote del Cuore Arcano, di guardia alla torre sud</em>.</p>"],
+    ["Registro di Gortag", "books/book-embossed-bound-brown", "<p>Nome, fazione e ora di chi scende e di chi risale. Nell'ultimo mese la professoressa Galeokaerda è entrata cinque volte. È uscita tre.</p>"],
+    ["Copia del rilievo di Galeokaerda", "documents/blueprint-magical-brown", "<p>Una copia a mano della mappa dell'Allegiance. Manca la galleria che parte dal Molo delle chiavi. Lungo il bordo, una fila di piccole spirali vermiglie.</p>"],
+    ["Diario di Edda Quillwater", "books/book-open-brown", "<p>In ogni pagina lo stesso squarcio nero, disegnato da un'angolazione diversa. Sotto l'ultimo: «Bussa. Da dentro.»</p>"]
+  ].map(paper),
+  { name: "Chiave di volta", type: "loot", img: "icons/commodities/tech/battery-arcane-crystal-cube.webp",
+    system: { description: { value: "<p>Un cubo di pietra con lo spigolo di 15 centimetri, coperto di rune azzurre. Dove sta accesa, l'acqua resta fuori. CA 17, 50 punti ferita.</p>" } } }
+];
+
+const CHAPTER5_SOUNDS = [
+  ["Città sommersa", "environment/water/loops/deep-bubbles.ogg", 0.4],
+  ["Gallerie e campo base", "environment/water/loops/water-dripping-on-rocks.ogg", 0.4],
+  ["Last Willow Tavern", "environment/water/loops/bubbles-sparse.ogg", 0.4],
+  ["Biblioteca, Necropoli, torre degli spettri", "environment/underground/loops/deep-movements.ogg", 0.4],
+  ["Tempio del Cuore Arcano", "environment/crystal/loops/deep-crystalline-shimmer.ogg", 0.4],
+  ["Squarcio", "environment/crystal/loops/deep-crystalline-drone.ogg", 0.5],
+  ["Voce dell'aboleth", "environment/voices/loops/distant-warped-voices.ogg", 0.4],
+  ["Tensione: qualcosa nuota vicino", "Music/mystical-dungeon/horn-didgeridoo-tension.ogg", 0.4],
+  ["Scontro", "Music/monstrosity-combat/big-drums-1.ogg", 0.5]
+];
+
+/** All'avvio prepara il capitolo 5 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map della città). */
+async function prepareChapter5() {
+  const city = game.scenes.find(s => s.getFlag(MODULE_ID, MAP_FLAG) === "cap5-cael");
+  if ( !city || city.getFlag(MODULE_ID, "chapter5") || city.getFlag(MODULE_ID, "locked") ) return;
+  const audio = await createChapterContent(5, { npcs: CHAPTER5_NPCS, items: CHAPTER5_ITEMS, sounds: CHAPTER5_SOUNDS });
+  await prepareCityPins("cap5-cael", city, modulePage("53-scheda-dm-capitolo-5.html"));
+  await openCaelDoors(city);
+  await linkFloors(city, "chapter5-M3", "M3 · Scala a chiocciola", ["Città", "M3 · Primo piano"], [[2520, 960, 180, 180]]);
+  // La botola è nascosta e chiusa: il passaggio lo accende il GM quando la aprono.
+  await linkFloors(city, "chapter5-M15", "M15 · Botola dell'armeria", ["M15 · Sotterraneo", "Città"], [[3660, 2640, 120, 120]], true);
+  await placeTokens(city, chapter5Tokens());
+  await fixClassic([CLASSIC_CAEL], [INSIGHT, XOT, SCRIBBLE, OLARA, GALEOKAERDA, SCHOLAR, EXCAVATOR, GHOST, SPECTRE, ...RIVALS_TIER3], {
+    remove: ["ZDc2OWNkZGYzNGI5"], hp: { ZGU0NTE4Mzg2OTM3: 94, Mjc1ZjBkOGZlYTFl: 110 }, visible: true  // Terzo serpentmaw; squalo e death embrace
+  });
+  await city.setFlag(MODULE_ID, "chapter5", true);
+  await whisperGM(`<h3>Capitolo 5 pronto</h3><p>La battle map di Cael Morrow ha token, porte, scale e pin. PNG e oggetti sono nelle cartelle «Cap5_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 6: il Netherdeep                   */
+/* -------------------------------------------- */
+
+const CLASSIC_NETHERDEEP = "YjFlYzBmMjA5MDFj";
+const SORROWFISH = "ZmM4NDkxNDExZmIw";
+const BLOODFIN = "YWE4Zjc2NGU5M2U0";
+const DEATH_EMBRACE = "MWI4NjkyNGUxMjU2";
+const SERPENTMAW = "MTRjMWRjOTk5OWM0";
+const DEVOURER = "N2ExNjVmODM4ZDU2";
+const TALMYTH = "DMWSHVmSEEbCfqVI";
+
+const CHAPTER6_NPCS = [
+  ["Sopravvissuta dell'Allegiance", SCHOLAR],
+  ["Padre di Alyxian", COMMONER],
+  ["Madre di Alyxian", COMMONER]
+];
+
+/** Token del capitolo, mappa per mappa (formato di placeTokens). Nei ricordi si vede la scena com'è all'arrivo. */
+function chapter6Tokens() {
+  const small = isSmallParty();
+  const npc = name => game.actors.find(a => a.getFlag(MODULE_ID, "chapter6") === name)?.id;
+  const neutral = { disposition: 0 };
+  const seen = { disposition: 0, hidden: false };
+  const foe = { hidden: false };
+  const dying = { ...tokenHp(0), actorLink: false };
+  const embrace = small ? tokenHp(110) : {};
+  const [ayo, dermot, galsariad, maggie] = RIVALS_TIER3;
+  return {
+    "cap6-netherdeep": [
+      [DEVOURER, 2516, 7474, 1],                                                                     // N1
+      [BLOODFIN, 3700, 7474, 2],
+      ...tokenCopies(SCHOLAR, [[2812, 7622], [3256, 7696], [3478, 7622]], { ...neutral, ...dying, name: "Esploratore morto" }), // N1 [P]
+      [npc("Sopravvissuta dell'Allegiance"), 3404, 6808, 1, neutral],                                // N2 [P]
+      [BLOODFIN, 2220, 4736, 2],                                                                     // N10
+      [SORROWFISH, 2442, 4662, 1],
+      [DEVOURER, 1258, 4440, 1],                                                                     // N11
+      [DEATH_EMBRACE, 1184, 3034, 3, embrace],                                                       // N12
+      ...tokenCopies(SERPENTMAW, [[1036, 2146], [1258, 2220], [1110, 2368]].slice(0, small ? 2 : 3)), // N13
+      ["NGRkYzIyMTMxNjc3", 2220, 1480, 2],                                                           // N14
+      ["kRHhygOuzUwxgl2j", 4588, 1554, 1, neutral],                                                  // N15, Theo e il Cacciatore
+      ["ZGZjZTIyNzY1NzNh", 4736, 1628, 1],
+      ["NjBlMThjNTE1NTEz", 4588, 3182, 3, small ? tokenHp(94) : {}],                                 // N16
+      ...[[5254, 5032], [5476, 4958], [5254, 5254]].slice(0, small ? 2 : 3).map(([x, y]) => ["ZjQyNDQ5YmM1ZjUy", x, y, 2]), // N18, chuul
+      ...tokenCopies("OWU3NWM4ZWYwMDNj", [[1036, 1554], [1110, 1702], [962, 1702]].slice(0, small ? 2 : 3)), // N22, cadaveri
+      [DEATH_EMBRACE, 1850, 888, 3, embrace],                                                        // N23
+      ["OTU5N2Y3NzQ0ZTJm", 3256, 888, 1],                                                            // N24, Perigee
+      ["YTVlMWYyYWMwMzkw", 4366, 296, 9],                                                            // N25, l'effigie sopra la luna disegnata
+      [ayo, 2812, 3552, 1, neutral],                                                                 // N26
+      [dermot, 2960, 3626, 1, neutral],
+      [galsariad, 3478, 3626, 1, neutral],
+      [maggie, 3626, 3478, 2, neutral]
+    ],
+    "cap6-ricordo-n2": [
+      [npc("Padre di Alyxian"), 1440, 1560, 1, seen],
+      [npc("Madre di Alyxian"), 1560, 1560, 1, seen],
+      ...tokenCopies("NzlhMTIwM2JhY2U5", [[1320, 1440], [1320, 1560], [1440, 1680], [1560, 1680], [1680, 1560], [1680, 1440]], foe)
+    ],
+    "cap6-ricordo-n3": [
+      ["EpUYROCw4adIDJCe", 3000, 1440, 1, { ...seen, ...dying }],                                    // Saqiri
+      ...tokenCopies("ZDA3YzJlN2U4ZWU4", [[2880, 1320], [3120, 1320], [2880, 1560], [3120, 1560]], seen),
+      ["OGIzMTZlY2MwMTM3", 5160, 600, 2],                                                            // Orsigufo, e gli sciami che ne escono
+      ["OGIzMTZlY2MwMTM3", 5160, 1440, 2],
+      ...tokenCopies(SORROWFISH, [[5400, 720], [5400, 1560]].slice(0, small ? 1 : 2))
+    ],
+    "cap6-ricordo-n4": [
+      ["wzuFFLqkgyrskHTE", 2760, 2040, 1, foe],                                                      // Kalagothe
+      ...tokenCopies(SPECTRE, [[2280, 2040], [2880, 2760], [2040, 2520], [2880, 2280]].slice(0, small ? 2 : 4), foe),
+      ...tokenCopies(COMMONER, [[2400, 2040], [2400, 2160], [2520, 2040], [2520, 2160], [2640, 2040], [2640, 2160],
+        [2160, 2400], [2160, 2520], [2880, 2520], [2880, 2640]], seen)
+    ],
+    "cap6-ricordo-n5": [
+      ["NTllNzFlZTE3MWE0", 1320, 480, 1],                                                            // Marisa in cucina
+      ["ODJmY2I2NGZhYzQx", 960, 600, 1],                                                             // Celeste in soggiorno
+      ["YjRjYWYyYjA3YjY3", 1320, 720, 1]                                                             // Meri in sala da pranzo
+    ],
+    "cap6-ricordo-n7": [
+      ...tokenCopies(SPECTRE, [[4080, 1440], [4080, 1680], [4320, 1560], [4320, 1320]].slice(0, small ? 3 : 4), foe), // Prima ondata
+      ["YjhjYjE3YTJhNDk4", 4920, 960, 2],                                                            // Seconda
+      ["YjhjYjE3YTJhNDk4", 4920, 1440, 2],
+      [BLOODFIN, 5160, 1200, 2],
+      ["NzBjNDFjNDczZGQx", 5520, 960, 4, small ? tokenHp(150) : {}],                                 // Terza
+      ["ZjJjNjdjZTk0MWY0", 5400, 1440, 1],
+      [TALMYTH, 3960, 1920, 1, neutral]
+    ]
+  };
+}
+
+/** Le gallerie che passano sotto ad altre: i muri le chiudono, due regioni le riaprono. [chiave, nome, da, a] */
+const NETHERDEEP_TUNNELS = [
+  ["N10-N16", "Galleria N10-N16", [2960, 5106, 148, 74], [4070, 4884, 148, 74]],
+  ["N11-N12", "Galleria N11-N12", [962, 4144, 148, 74], [1036, 3848, 148, 74]],
+  ["N13-N14", "Galleria N13-N14", [1406, 1924, 148, 74], [1702, 1628, 74, 148]]
+];
+
+/** Muri della galleria N10-N16 che tagliano i passaggi da N7 a N8 e a N7a, e quelli che chiudono N7a verso N16. */
+const NETHERDEEP_OPENINGS = [
+  [3305, 5140, 3165, 5193], [3427, 5147, 3305, 5140], [3502, 5138, 3427, 5147], [3564, 5160, 3502, 5138], [3607, 5232, 3564, 5160],
+  [3631, 5249, 3607, 5232], [3770, 5259, 3631, 5249], [3811, 5238, 3770, 5259], [3841, 5188, 3811, 5238], [3856, 5130, 3841, 5188],
+  [3857, 5031, 3856, 5130], [4019, 4982, 3857, 5031], [4111, 5056, 4019, 4982], [3821, 4891, 4068, 4844],
+  [4396, 3952, 4373, 3982], [4373, 3982, 4265, 4003]
+];
+
+/** N16 ha due porte segrete nella parete sud-ovest: sulla mappa c'è solo quella verso N7a. Il muro separa i due passaggi. */
+const NETHERDEEP_WALLS = [
+  ["N16a · Porta segreta", { c: [4396, 3675, 4385, 3798], door: 2, ds: 0 }],
+  ["N16a · Parete", { c: [4385, 3798, 4373, 3868] }]
+];
+
+/** Immagini accese che coprono un passaggio aperto (la galleria sopra N7-N8) o mostrano il portale di N9 prima del tempo. */
+const NETHERDEEP_HIDDEN_TILES = ["n10n17-01", "120ppi-44-53"];
+
+async function fixNetherdeepMap(scene) {
+  const walls = scene.walls.filter(w => NETHERDEEP_OPENINGS.some(c => String(c) === String(w.c))).map(w => w.id);
+  if ( walls.length ) await scene.deleteEmbeddedDocuments("Wall", walls);
+  // La porta di N7a si ferma a sei pixel dal muro: ci si passerebbe accanto.
+  const gap = scene.walls.find(w => String(w.c) === "4430,3854,4373,3868");
+  if ( gap ) await scene.updateEmbeddedDocuments("Wall", [{ _id: gap.id, c: [4436, 3862, 4373, 3868] }]);
+  const missing = NETHERDEEP_WALLS.filter(([name]) => !scene.walls.some(w => w.getFlag(MODULE_ID, "chapter6") === name));
+  const level = scene._source.initialLevel ?? undefined;
+  if ( missing.length ) await scene.createEmbeddedDocuments("Wall", missing.map(([name, data]) => ({
+    ...data, levels: level ? [level] : [], flags: { [MODULE_ID]: { [MAP_FLAG]: true, chapter6: name } }
+  })));
+  const tiles = scene.tiles.filter(t => !t.hidden && NETHERDEEP_HIDDEN_TILES.some(n => t.texture.src.includes(n)));
+  if ( tiles.length ) await scene.updateEmbeddedDocuments("Tile", tiles.map(t => ({ _id: t.id, hidden: true })));
+  for ( const [link, name, ...ends] of NETHERDEEP_TUNNELS ) {
+    const [a, b] = [await ensureRegion(scene, `chapter6-${link}-a`, name, [ends[0]], level ? [level] : []),
+      await ensureRegion(scene, `chapter6-${link}-b`, name, [ends[1]], level ? [level] : [])];
+    await ensureBehavior(a, "teleportToken", "Passaggio", teleportTo(b));
+    await ensureBehavior(b, "teleportToken", "Passaggio", teleportTo(a));
+  }
+}
+
+/** Un Frammento è un dono dell'anima: sta sulla scheda come privilegio, e si trascina su un altro personaggio. */
+const shard = ([name, entry]) => ({ name: `Frammento ${name}`, entry, type: "feat", img: "icons/magic/light/orbs-hand-gray.webp",
+  system: { type: { value: "supernaturalGift" } } });
+const potion = (name, entry, img, system) => ({ name, entry, type: "consumable", img: `icons/consumables/potions/${img}.webp`,
+  system: { type: { value: "potion" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true }, ...system } });
+const treasure = (name, img, price, text, quantity = 1) => ({ name, type: "loot", img: `icons/${img}.webp`,
+  system: { quantity, price: { value: price, denomination: "gp" }, description: { value: `<p>${text}</p>` } } });
+
+const CHAPTER6_ITEMS = [
+  ...[["dello Sconforto", "MzNhNGM1ZjEzYzEz"], ["dell'Attaccamento", "YjhlN2MzZDk0MzA3"], ["della Pietà", "NjY2NTRjZTBlYjY1"],
+    ["del Rancore", "NWM0YWY3NjhjYTll"], ["dell'Avversione", "ZjhiZWI0Y2ZmYzE3"], ["della Malinconia", "YzFhZWFhMTc1ODA1"],
+    ["dell'Intransigenza", "MzNkODFmNDgzMGMz"], ["dell'Inganno", "NzYzMzQ5ODM5ZWUz"], ["del Disgusto", "YzdmMjEwN2FmMWE0"]].map(shard),
+  { name: "Lancia di Alyxian", entry: "YTEwYzI0ODU4MWY3", type: "weapon", img: "icons/weapons/polearms/spear-flared-gold.webp",
+    system: { type: { value: "simpleM", baseItem: "spear" }, rarities: ["uncommon"], proficient: null, properties: ["thr", "ver", "mgc"], attunement: "required",
+      range: { value: 20, long: 60, units: "ft" },
+      damage: { base: { number: 1, denomination: 6, types: ["piercing"] }, versatile: { number: 1, denomination: 8, types: ["piercing"] } } } },
+  ruidiumItem("Spadone di ruidium", "weapon", "icons/weapons/swords/greatsword-crossguard-flanged-red.webp", "Spadone venato di rosso",
+    "Le vene rosse della lama pulsano al ritmo di un respiro che non è il tuo.",
+    { type: { value: "martialM", baseItem: "greatsword" }, proficient: null, properties: ["hvy", "two", "mgc"],
+      damage: { base: { number: 2, denomination: 6, types: ["slashing"] } }, activities: extraDamage(2, 6, "psychic"), description: { value: RUIDIUM_WEAPON } }),
+  ruidiumItem("Pugnale di ruidium", "weapon", "icons/weapons/daggers/dagger-simple-red.webp", "Pugnale venato di rosso",
+    "Una lama corta, con il marchio dell'Allegiance sull'impugnatura. Il metallo è caldo.",
+    { type: { value: "simpleM", baseItem: "dagger" }, proficient: null, properties: ["fin", "lgt", "thr", "mgc"], range: { value: 20, long: 60, units: "ft" },
+      damage: { base: { number: 1, denomination: 4, types: ["piercing"] } }, activities: extraDamage(2, 6, "psychic"), description: { value: RUIDIUM_WEAPON } }),
+  { name: "Lancia di ruidium dell'altare", type: "weapon", img: "icons/weapons/polearms/spear-hooked-red.webp",
+    system: { type: { value: "simpleM", baseItem: "spear" }, quantity: 3, proficient: null, properties: ["thr", "ver"], range: { value: 20, long: 60, units: "ft" },
+      damage: { base: { number: 1, denomination: 6, types: ["piercing"] }, versatile: { number: 1, denomination: 8, types: ["piercing"] } },
+      description: { value: "<p>Arma non magica. Chi la impugna senza guanti ottiene 1 livello di indebolimento all'inizio di ogni suo turno e viene corrotto dal ruidium.</p>" } } },
+  potion("Pozione di guarigione superiore", "MWU1YjcxN2Y4NmNl", "bottle-round-corked-red", { rarities: ["uncommon"], quantity: 4 }),
+  potion("Fiala viola di N11a", "MzA4NWE1ODFmZjI3", "bottle-bulb-corked-purple"),
+  { name: "Bacchetta dei segreti", type: "consumable", img: "icons/weapons/wands/wand-simple-eye.webp",
+    system: { type: { value: "wand" }, rarities: ["uncommon"], properties: ["mgc"], uses: { max: "3", recovery: [{ period: "dawn", type: "formula", formula: "1d3" }] },
+      description: { value: "<p>Con un'azione spendi 1 carica. Se c'è una porta segreta o una trappola entro 9 metri, la bacchetta vibra e indica la più vicina.</p>" } } },
+  { name: "Pergamena di sfera elastica di Otiluke", type: "consumable", img: "icons/sundries/scrolls/scroll-bound-green.webp",
+    system: { type: { value: "scroll" }, rarities: ["rare"], properties: ["mgc"], uses: { max: "1", autoDestroy: true },
+      description: { value: "<p>Permette di lanciare una volta <em>sfera elastica di Otiluke</em> (4° livello). È legata con un nastro verde.</p>" } } },
+  treasure("Giocattolo di Alyxian", "environment/creatures/horse-brown", 0, "Un cavallino di legno venato di rosso, con un nome inciso sul fianco: Alyxian. Lasciato sull'altare di N6 apre la barriera."),
+  treasure("Maeska", "commodities/treasure/doll-voodoo", 0, "Una bambolina grigia a forma di moorbounder, consumata dalle carezze. Lasciata sull'altare di N6 apre la barriera."),
+  treasure("Chiave a falce di luna", "sundries/misc/key-ornate-iron-black", 0, "Ferro arrugginito, con l'impugnatura a forma di falce di luna. Apre la porta di N23, e lì brilla."),
+  treasure("Scatola con le campane nuziali", "containers/chest/chest-simple-box-brown", 1100, "Sul coperchio: «A coloro il cui amore non vacillò mai». Contiene una perla nera, un granato viola e due anelli di platino."),
+  treasure("Monete precalamità", "commodities/currency/coin-engraved-moon-silver", 1, "Oro annerito. Per studiosi e storici ogni moneta vale il doppio.", 750),
+  treasure("Pugnale di giada", "weapons/daggers/dagger-ritual-green", 250, "L'elsa è formata da due serpenti verdi avvinghiati."),
+  treasure("Rubini di Saqiri", "commodities/gems/gem-faceted-rough-red", 100, "Quindici pietre minuscole, in un forziere che prima non c'era.", 15),
+  treasure("Statuetta di orsogufo", "commodities/treasure/figurine-bear", 750, "Oro massiccio, alta quindici centimetri.", 2),
+  ...[
+    ["Appunti della sopravvissuta", "documents/document-torn-diagram-tan", "<p>La scrittura peggiora riga dopo riga. «La pressione uccide in un minuto. Il pugnale la ferma.» «Qualcuno parla. È triste.» «Joss aveva una luce nel petto. È entrato nella parete nera come fosse fango. Io ho picchiato i pugni: pietra.»</p>"],
+    ["Quaderno di Galsariad", "books/book-embossed-blue", "<p>Uno schema delle visioni, con le frecce corrette tre volte. In fondo, sottolineato: «Chi soffre come lui, passa.»</p>"]
+  ].map(paper)
+];
+
+const CHAPTER6_SOUNDS = [
+  ["Grotte del Rimpianto", "environment/water/loops/deep-bubbles.ogg", 0.4],
+  ["Sfiatatoi della Furia", "environment/swamp-and-mud/loops/mudpot-loop.ogg", 0.4],
+  ["Abisso dell'Anelito", "environment/magic/loops/ghostly-aura.ogg", 0.4],
+  ["Cascate di Perigee", "environment/water/loops/cave-waterfall.ogg", 0.4],
+  ["Dentro un ricordo", "environment/wind/loops/whisper-wind.ogg", 0.4],
+  ["Battaglia del Rise (N7)", "environment/voices/loops/fighting-groans-and-swords.ogg", 0.4],
+  ["Voce di Alyxian", "environment/voices/loops/distant-warped-voices.ogg", 0.3],
+  ["Santuario della disperazione", "environment/underground/loops/cavern-drone.ogg", 0.5],
+  ["Tensione: il Cacciatore", "Music/mystical-dungeon/dark-breathing.ogg", 0.4],
+  ["Scontro", "Music/abyssal-combat/deep-drum.ogg", 0.5],
+  ["Scontro con Perigee", "Music/celestial-combat/choir-swells.ogg", 0.5]
+];
+
+/** All'avvio prepara il capitolo 6 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map del Netherdeep). */
+async function prepareChapter6() {
+  const scenes = new Map(game.scenes.filter(s => s.getFlag(MODULE_ID, MAP_FLAG)).map(s => [s.getFlag(MODULE_ID, MAP_FLAG), s]));
+  const nether = scenes.get("cap6-netherdeep");
+  if ( !nether || nether.getFlag(MODULE_ID, "chapter6") || nether.getFlag(MODULE_ID, "locked") ) return;
+  const audio = await createChapterContent(6, { npcs: CHAPTER6_NPCS, items: CHAPTER6_ITEMS, sounds: CHAPTER6_SOUNDS });
+  await fixNetherdeepMap(nether);
+  const sheet = modulePage("54-scheda-dm-capitolo-6.html");
+  for ( const [key, tokens] of Object.entries(chapter6Tokens()) ) {
+    const scene = scenes.get(key);
+    if ( !scene || scene.getFlag(MODULE_ID, "locked") ) continue;
+    await prepareCityPins(key, scene, sheet);
+    await placeTokens(scene, tokens);
+    if ( key === "cap6-ricordo-n5" ) await linkFloors(scene, "chapter6-N5", "N5 · Scala", ["Pianterreno", "Piano di sopra"], [[600, 360, 120, 360]]);
+    // Il ricordo di N2 comincia nella cameretta, non sulla strada.
+    const arrival = (key === "cap6-ricordo-n2") && scene.regions.find(r => r.getFlag(MODULE_ID, "link") === "cap6-ricordo-n2#Uscita dal ricordo");
+    if ( arrival && (arrival.shapes[0]?.x === 1680) && (arrival.shapes[0]?.y === 2160) ) await scene.updateEmbeddedDocuments("Region", [
+      { _id: arrival.id, shapes: [{ type: "rectangle", x: 840, y: 600, width: 360, height: 240 }] }
+    ]);
+  }
+  await fixClassic([CLASSIC_NETHERDEEP], [COMMONER, ...RIVALS_TIER3], {
+    // Serpentmaw (N13), chuul (N18), due cadaveri (N22), sciame (N3), due guerrieri (N4), un guerriero (N7); i due death embrace, lo squalo, la tartaruga.
+    remove: ["ZGExZjM0MzdhNzQ3", "MjU2ZjRiYTUzYzY1", "NWEyZTUwNjQwMTgw", "ZTUzOThjN2E5MzI0", "NWNkYzI4YWViYjVi", "NDk1NGUyZTFkNGEw", "Njk4MjE4NzQxMDY2", "YjEwOWZlNDUyMDZk"],
+    hp: { Y2I2OGI4NzFlMWFm: 110, MTc2ZGM5ZTg1ZGE2: 110, Y2JjM2YyMzI2MGI2: 94, NzJkZjg2M2EzMDg5: 150 }, visible: true
+  });
+  await nether.setFlag(MODULE_ID, "chapter6", true);
+  await whisperGM(`<h3>Capitolo 6 pronto</h3><p>Il Netherdeep e i cinque ricordi hanno token, passaggi e pin. PNG, Frammenti e oggetti sono nelle cartelle «Cap6_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
+}
+
+/* -------------------------------------------- */
+/*  Capitolo 7: il Cuore della Disperazione     */
+/* -------------------------------------------- */
+
+const CLASSIC_HEART = "NTFkNjAxYzBmYzc3";
+const ALYXIAN_ABSOLVED = "NjU0NDVkMzczNmFh";
+
+/**
+ * Il Tormentato è al posto della statua. Le altre forme aspettano fuori dal lago, in alto a sinistra: il GM le trascina dove cade la precedente.
+ * Con tre personaggi hanno circa il 20% di punti ferita in meno. I token sono scollegati: la scheda dell'attore resta intera.
+ */
+function chapter7Tokens() {
+  const form = hp => ({ actorLink: false, ...(isSmallParty() && tokenHp(hp)) });
+  const neutral = { disposition: 0 };
+  const [ayo, dermot, galsariad, maggie] = RIVALS_TIER3;
+  return [
+    ["ZmUxNGM0MGRmMzc0", 2970, 2520, 3, form(120)],
+    ["OThlNTZhNmIwNGU1", 270, 360, 2, form(125)],
+    ["ZTllOTIzZDI5ZDVk", 540, 360, 1, form(120)],
+    [ALYXIAN_ABSOLVED, 720, 360, 1, neutral],
+    [ayo, 2790, 3060, 1, neutral],
+    [dermot, 2880, 3150, 1, neutral],
+    [galsariad, 3330, 3060, 1, neutral],
+    [maggie, 3420, 3150, 2, neutral]
+  ];
+}
+
+/** Che cosa resta di un oggetto di ruidium se Alyxian muore o è redento: un'arma +2, o uno scudo +2. */
+const afterRuidium = (name, type, img, system) => ({ name: `${name} +2 (senza ruidium)`, type, img, system: { rarities: ["rare"], proficient: null, ...system,
+  description: { value: "<p>Le vene rosse si sono sbriciolate in polvere. Il metallo è freddo, pulito, e più leggero di prima. Sostituisce l'oggetto di ruidium.</p>" } } });
+const meleeWeapon = (value, baseItem, number, denomination, damage, properties, extra) => ({ type: { value, baseItem }, magicalBonus: "2",
+  properties: [...properties, "mgc"], damage: { base: { number, denomination, types: [damage] } }, ...extra });
+
+const CHAPTER7_ITEMS = [
+  afterRuidium("Ascia bipenne", "weapon", "icons/weapons/axes/axe-battle-black.webp", meleeWeapon("martialM", "greataxe", 1, 12, "slashing", ["hvy", "two"])),
+  afterRuidium("Spadone", "weapon", "icons/weapons/swords/greatsword-crossguard-silver.webp", meleeWeapon("martialM", "greatsword", 2, 6, "slashing", ["hvy", "two"])),
+  afterRuidium("Spada corta", "weapon", "icons/weapons/swords/shortsword-guard-silver.webp", meleeWeapon("martialM", "shortsword", 1, 6, "piercing", ["fin", "lgt"])),
+  afterRuidium("Pugnale", "weapon", "icons/weapons/daggers/dagger-blue.webp",
+    meleeWeapon("simpleM", "dagger", 1, 4, "piercing", ["fin", "lgt", "thr"], { range: { value: 20, long: 60, units: "ft" } })),
+  afterRuidium("Scudo", "equipment", "icons/equipment/shield/heater-steel-worn.webp", { type: { value: "shield", baseItem: "shield" }, armor: { value: 2, magicalBonus: "2" }, properties: ["mgc"] }),
+  ...[
+    ["Ricevuta di Jamil (Cobalt Soul)", "documents/document-official-capital", "<p>«Saldati 2.000 mo a testa. La missione è chiusa, l'archivio no. Tornate quando ve la sentite: come è finita, lo scriviamo insieme.»</p>"],
+    ["Invito dell'Allegiance", "documents/document-sealed-signatures-red", "<p>I rettori chiedono ai personaggi di raccontare in aula magna che cosa hanno visto. «Non possiamo offrirvi oro. Possiamo offrirvi chi ascolta.»</p>"],
+    ["Lettera senza firma (Consortium)", "documents/document-torn-diagram-tan", "<p>Un foglio bianco con una macchia di polvere rossa che non macchia più. Sul retro una cifra, e i nomi dei personaggi.</p>"]
+  ].map(paper)
+];
+
+const CHAPTER7_SOUNDS = [
+  ["Il lago immobile", "environment/water/loops/waterfall.ogg", 0.3],
+  ["La statua parla", "environment/voices/loops/distant-warped-voices.ogg", 0.3],
+  ["Tensione: il dibattito", "Music/inner-realms/high-string-pad-tension.ogg", 0.4],
+  ["Battaglia 1: il Tormentato", "Music/monstrosity-combat/big-drums-2.ogg", 0.5],
+  ["Battaglia 2: l'Insensibile", "Music/celestial-combat/choir-swells.ogg", 0.5],
+  ["Battaglia 3: lo Spodestato", "Music/arctus-plateau/solo-cello-melody-1.ogg", 0.5],
+  ["Redenzione", "Music/ordain/floating-choir-pad.ogg", 0.5],
+  ["Fuga: il crollo", "environment/underground/loops/deep-movements.ogg", 0.5],
+  ["Fuga: il tempo stringe", "Music/ordain/heartbeat-tension.ogg", 0.4],
+  ["Ank'Harel al sole", "environment/voices/loops/city-voices.ogg", 0.4],
+  ["Ank'Harel in fiamme", "environment/voices/loops/crowd-panic-1.ogg", 0.4]
+];
+
+/** All'avvio prepara il capitolo 7 una volta sola, con le stesse regole di prepareChapter1 (flag sulla battle map del Cuore). */
+async function prepareChapter7() {
+  const heart = game.scenes.find(s => s.getFlag(MODULE_ID, MAP_FLAG) === "cap7-cuore");
+  if ( !heart || heart.getFlag(MODULE_ID, "chapter7") || heart.getFlag(MODULE_ID, "locked") ) return;
+  const audio = await createChapterContent(7, { items: CHAPTER7_ITEMS, sounds: CHAPTER7_SOUNDS });
+  await prepareCityPins("cap7-cuore", heart, modulePage("55-scheda-dm-capitolo-7.html"));
+  await placeTokens(heart, chapter7Tokens());
+  // Sulla mappa del libro le forme di Alyxian sono collegate alla scheda: abbassarne i punti ferita cambierebbe l'attore.
+  await fixClassic([CLASSIC_HEART], [ALYXIAN_ABSOLVED, ...RIVALS_TIER3], {});
+  await heart.setFlag(MODULE_ID, "chapter7", true);
+  await whisperGM(`<h3>Capitolo 7 pronto</h3><p>Il Cuore della Disperazione ha Alyxian in tutte le sue forme e i rivali, nascosti. Gli oggetti del finale sono nella cartella «Cap7_REMIX»${
+    audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
 }
 
 /* -------------------------------------------- */
@@ -2978,7 +4336,27 @@ async function installMacros() {
   }
 }
 
+/**
+ * dnd5e copia i sensi dell'attore nel token senza convertirli: 36 m di scurovisione, su una mappa in piedi, diventano 36 ft.
+ * Qui i raggi passano nell'unità della scena. Vale solo per i dati preparati: schede e token salvati non cambiano.
+ */
+function convertTokenSenses() {
+  const Token5e = globalThis.dnd5e?.documents?.TokenDocument5e;
+  const apply = Token5e?.applySenseOverrides;
+  if ( !apply ) return;
+  Token5e.applySenseOverrides = function(senses, target) {
+    const to = target.parent?.grid?.units;
+    const from = senses.units;
+    const units = CONFIG.DND5E.movementUnits;
+    if ( (from === to) || !units[from] || !units[to] ) return apply.call(this, senses, target);
+    const ranges = Object.fromEntries(Object.entries(senses.ranges ?? {}).map(([key, range]) =>
+      [key, range ? Math.round(dnd5e.utils.convertLength(range, from, { to, legacy: false }).value * 100) / 100 : range]));
+    return apply.call(this, { ranges }, target);
+  };
+}
+
 Hooks.once("init", () => {
+  convertTokenSenses();
   game.settings.register(MODULE_ID, "scholarAttitudes", {
     scope: "world", config: false, type: Object, default: {}
   });
@@ -3003,7 +4381,7 @@ Hooks.once("init", () => {
     memoryOrderReport, promptMemoryState, rivalsFinale, promptRivalsFinale, netherdeepEpilogue, promptNetherdeepEpilogue,
     activateEncounter, promptActivateEncounter, createCaelScene, lockScene, importMapScenes, promptImportMapScenes,
     applyMapVariant, promptMapVariant, importHomebrewActors, tuneGrotto, promptTuneGrotto,
-    syncJournals, autoTuneGrotto, autoTuneScenes
+    syncJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
   };
 });
 
@@ -3017,7 +4395,7 @@ Hooks.once("ready", async () => {
     console.error(err);
     ui.notifications.error("Remix Netherdeep: non riesco a creare le macro, vedi la console (F12).");
   }
-  for ( const step of [syncJournals, autoTuneGrotto, autoTuneScenes] ) {
+  for ( const step of [syncJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7] ) {
     try {
       await step();
     } catch(err) {

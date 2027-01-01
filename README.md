@@ -10,7 +10,7 @@ In Foundry: **Moduli aggiuntivi → Installa modulo**, incolla questo URL nel ca
 https://github.com/digennarot/netherdeep-remix/releases/latest/download/module.json
 ```
 
-Attiva il modulo nel mondo. Al primo avvio il GM trova le macro nella cartella «Remix Netherdeep»: la macro «Remix: crea un diario» genera i diari e le tabelle del blocco che scegli. Da lì in poi, a ogni avvio i diari già creati ricevono da soli i testi e le pagine nuove del modulo (le pagine modificate a mano non si toccano) e l'Emerald Grotto, il Betrayers' Rise, le strade di Ank'Harel, Cael Morrow, il Netherdeep e il Cuore della Disperazione vengono tarati una volta per quattro personaggi.
+Attiva il modulo nel mondo. Al primo avvio il GM trova le macro nella cartella «Remix Netherdeep»: la macro «Remix: crea un diario» genera i diari e le tabelle del blocco che scegli. Da lì in poi, a ogni avvio i diari già creati ricevono da soli i testi e le pagine nuove del modulo (le pagine modificate a mano non si toccano) e l'Emerald Grotto, il Betrayers' Rise, le strade di Ank'Harel, Cael Morrow, il Netherdeep e il Cuore della Disperazione vengono tarati una volta per quattro personaggi. La grotta si adatta anche a tre, e per il capitolo 1 il modulo prepara token e pin sulla battle map, PNG, oggetti e (se Ember è installato) una playlist. Lo stesso vale per il viaggio e la stazione del capitolo 2, per Bazzoxan e il Betrayers' Rise del capitolo 3, per i quartieri di Ank'Harel del capitolo 4, per Cael Morrow nel capitolo 5, per il Netherdeep con i suoi ricordi nel capitolo 6 e per il Cuore della Disperazione nel capitolo 7.
 
 ## Contenuto
 
