@@ -2249,13 +2249,16 @@ function bookHeadings() {
 
 const byElevation = (a, b) => (a.elevation.bottom ?? -Infinity) - (b.elevation.bottom ?? -Infinity);
 
+/** I dati dei livelli di una scena dal catalogo, dal basso verso l'alto. */
+const mapLevelData = levels => levels.map((l, i) => ({
+  name: l.name, elevation: l.elevation, sort: i,
+  background: { src: l.src, color: "#000000" }, foreground: { src: l.foreground ?? null }
+}));
+
 /** Allinea i livelli della scena a quelli del catalogo (dal basso verso l'alto) e li restituisce in ordine. */
 async function syncMapLevels(scene, levels) {
   const current = scene.levels.contents.sort(byElevation);
-  const docs = levels.map((l, i) => ({
-    name: l.name, elevation: l.elevation, sort: i,
-    background: { src: l.src, color: "#000000" }, foreground: { src: l.foreground ?? null }
-  }));
+  const docs = mapLevelData(levels);
   const updates = docs.slice(0, current.length).map((d, i) => ({ _id: current[i].id, ...d }));
   if ( updates.length ) await scene.updateEmbeddedDocuments("Level", updates);
   const surplus = current.slice(docs.length).map(l => l.id);
@@ -2264,6 +2267,11 @@ async function syncMapLevels(scene, levels) {
   return scene.levels.contents.sort(byElevation);
 }
 
+/**
+ * Rifà una scena già importata, oppure prepara i dati completi di una scena nuova: quelle le crea importMapScenes,
+ * tutte insieme. Creare la scena vuota e riempirla costava fino a 9 richieste al server per scena.
+ * @returns {Promise<Scene|object>}  La scena rifatta, oppure i dati con cui creare quella nuova.
+ */
 async function importMapScene(data, scene, folder, headings, missing) {
   // Lo stesso titolo può stare in più pagine (First Eclipse: guida del bazar e missione): il pin può sceglierla per nome.
   const bookPage = (heading, pageName) => {
@@ -2303,14 +2311,15 @@ async function importMapScene(data, scene, folder, headings, missing) {
       if ( ids.length ) await scene.deleteEmbeddedDocuments(type, ids);
     }
   }
-  else scene = await Scene.implementation.create({ ...sceneData, folder: folder?.id ?? null, navigation: false });
 
-  const levels = await syncMapLevels(scene, data.levels);
+  // I livelli di una scena nuova nascono con lei: i loro id si scelgono qui, così muri, luci e pin li possono citare.
+  const levelIds = scene ? (await syncMapLevels(scene, data.levels)).map(l => l.id)
+    : data.levels.map(() => foundry.utils.randomID());
   const flags = { [MODULE_ID]: { [MAP_FLAG]: true } };
-  const walls = data.levels.flatMap((l, i) => l.walls.map(w => ({ ...w, levels: [levels[i].id], flags })));
+  const walls = data.levels.flatMap((l, i) => l.walls.map(w => ({ ...w, levels: [levelIds[i]], flags })));
   // Luci legate a una variante: accese solo con quella; «off_in»: spente solo in quelle (applyMapVariant le scambia).
   const lights = data.levels.flatMap((l, i) => l.lights.map(({ variant, off_in: offIn, ...light }) => ({
-    ...light, elevation: l.elevation.bottom, levels: [levels[i].id],
+    ...light, elevation: l.elevation.bottom, levels: [levelIds[i]],
     hidden: mapLightOff({ variant, offIn }, firstVariant),
     flags: { [MODULE_ID]: { ...flags[MODULE_ID], ...(variant && { variant }), ...(offIn && { offIn }) } }
   })));
@@ -2324,26 +2333,22 @@ async function importMapScene(data, scene, folder, headings, missing) {
     }
     return [{
       entryId: target.parent.id, pageId: target.id, x: pin.x, y: pin.y, text: pin.label, iconSize: 40,
-      elevation: data.levels[start].elevation.bottom, levels: [levels[start].id],
+      elevation: data.levels[start].elevation.bottom, levels: [levelIds[start]],
       texture: { src: pin.remix ? MAP_PIN_ICONS.remix : MAP_PIN_ICONS.book },
       flags: { [MODULE_ID]: { [MAP_FLAG]: true, area: pin.code ?? null, heading: pin.heading ?? null } }
     }];
   });
-  if ( walls.length ) await scene.createEmbeddedDocuments("Wall", walls);
-  if ( lights.length ) await scene.createEmbeddedDocuments("AmbientLight", lights);
-  if ( notes.length ) await scene.createEmbeddedDocuments("Note", notes);
   // I tetti sfumano quando un token ci passa sotto; i cataloghi vecchi non hanno level/elevation sulle tile.
   // Il catalogo dà l'angolo in alto a sinistra, in v14 x/y della tile sono il punto d'ancoraggio (il centro).
   const tiles = (data.tiles ?? []).map(({ src, level = 0, roof, ...t }) => ({
-    ...t, x: t.x + (t.width / 2), y: t.y + (t.height / 2), texture: { src }, elevation: t.elevation ?? data.levels[level].elevation.bottom, levels: [levels[level].id],
+    ...t, x: t.x + (t.width / 2), y: t.y + (t.height / 2), texture: { src }, elevation: t.elevation ?? data.levels[level].elevation.bottom, levels: [levelIds[level]],
     occlusion: { modes: roof ? [CONST.OCCLUSION_MODES.FADE] : [] }, flags
   }));
-  if ( tiles.length ) await scene.createEmbeddedDocuments("Tile", tiles);
   // Regioni solo per il GM: i passaggi verso un'altra scena li collega linkMapPassages, i pericoli sono segnati e basta.
   const regions = (data.regions ?? []).map(r => ({
     name: r.name, color: MAP_REGION_COLORS[r.kind] ?? MAP_REGION_COLORS.passage,
     shapes: [{ type: "rectangle", x: r.x, y: r.y, width: r.width, height: r.height }],
-    levels: [levels[start].id], visibility: CONST.REGION_VISIBILITY.GAMEMASTER,
+    levels: [levelIds[start]], visibility: CONST.REGION_VISIBILITY.GAMEMASTER,
     flags: { [MODULE_ID]: { [MAP_FLAG]: true, link: `${data.key}#${r.name}`, to: r.to ?? null,
       disabled: passageState.get(`${data.key}#${r.name}`) ?? !!r.disabled } }
   }));
@@ -2353,14 +2358,25 @@ async function importMapScene(data, scene, folder, headings, missing) {
   const dark = data.levels.flatMap((l, i) => (l.darkness == null) ? [] : [{
     name: `Buio: ${l.name}`, color: MAP_REGION_COLORS.hazard,
     shapes: [{ type: "rectangle", x: 0, y: 0, width: data.width, height: data.height }],
-    levels: [levels[i].id], visibility: CONST.REGION_VISIBILITY.GAMEMASTER,
+    levels: [levelIds[i]], visibility: CONST.REGION_VISIBILITY.GAMEMASTER,
     behaviors: [{ type: "adjustDarknessLevel", name: "Buio del livello",
       system: { mode: foundry.data.regionBehaviors.AdjustDarknessLevelRegionBehaviorType.MODES.OVERRIDE, modifier: l.darkness } }],
     flags: { [MODULE_ID]: { [MAP_FLAG]: true, darkness: true } }
   }]);
-  if ( regions.length || dark.length ) await scene.createEmbeddedDocuments("Region", [...regions, ...dark]);
+  regions.push(...dark);
+  // thumb: null perché con lo sfondo già nei dati Foundry lo caricherebbe intero per farne la miniatura
+  // (Scene#_preCreate); le scene importate non l'hanno mai avuta.
+  if ( !scene ) return {
+    ...sceneData, walls, lights, notes, tiles, regions, thumb: null, folder: folder?.id ?? null, navigation: false,
+    levels: mapLevelData(data.levels).map((l, i) => ({ ...l, _id: levelIds[i] })), initialLevel: levelIds[start]
+  };
+  if ( walls.length ) await scene.createEmbeddedDocuments("Wall", walls);
+  if ( lights.length ) await scene.createEmbeddedDocuments("AmbientLight", lights);
+  if ( notes.length ) await scene.createEmbeddedDocuments("Note", notes);
+  if ( tiles.length ) await scene.createEmbeddedDocuments("Tile", tiles);
+  if ( regions.length ) await scene.createEmbeddedDocuments("Region", regions);
   // Sempre: un reimport può spostare il livello di partenza o eliminare quello vecchio.
-  await scene.update({ initialLevel: levels[start].id });
+  await scene.update({ initialLevel: levelIds[start] });
   return scene;
 }
 
@@ -2427,7 +2443,13 @@ async function importMapScenes(chapter) {
   const headings = bookHeadings();
   const missing = new Set();
   const done = [];
-  for ( const data of todo ) done.push(await importMapScene(data, existing.get(data.key), folder, headings, missing));
+  const fresh = [];
+  for ( const data of todo ) {
+    const scene = existing.get(data.key);
+    (scene ? done : fresh).push(await importMapScene(data, scene, folder, headings, missing));
+  }
+  // Le scene nuove nascono complete (livelli, muri, luci, pin, tile, regioni) in una sola richiesta per capitolo.
+  if ( fresh.length ) done.push(...await Scene.implementation.createDocuments(fresh));
   if ( missing.size ) ui.notifications.warn(`Titoli non trovati nei diari: ${[...missing].join("; ")}`);
   const unlinked = await linkMapPassages();
   if ( unlinked.length ) ui.notifications.info(`Passaggi da collegare quando importi la scena di arrivo: ${unlinked.join("; ")}`);
