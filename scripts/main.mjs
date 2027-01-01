@@ -1871,8 +1871,9 @@ const DYNAMIC_PAGES = {
   [MEMORY_FILE]: { render: renderMemoryHandout, deps: s => s.seen, block: 9, label: "Dispensa dei ricordi" }
 };
 
-/** Un diario del modulo, cercato per il nome con cui createJournal l'ha segnato. */
-const moduleJournal = name => game.journal.find(j => j.getFlag(MODULE_ID, "journal") === name);
+/** Un diario del modulo, cercato per il nome con cui createJournal l'ha segnato; i più vecchi non hanno il flag e vale il nome. */
+const moduleJournal = name => game.journal.find(j => j.getFlag(MODULE_ID, "journal") === name)
+  ?? game.journal.find(j => !j.getFlag(MODULE_ID, "journal") && (j.name === name));
 
 /** Una pagina dei diari del modulo, cercata per il file da cui è nata. */
 function modulePage(file) {
@@ -2096,7 +2097,7 @@ async function syncJournals() {
  */
 async function createJournal(name, pages = JOURNALS[name].pages, { tables } = JOURNALS[name] ?? {}) {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può creare il diario.");
-  const existing = moduleJournal(name) ?? game.journal.getName(name);
+  const existing = moduleJournal(name);
   if ( existing ) {
     const ok = await foundry.applications.api.DialogV2.confirm({
       window: { title: name },
@@ -2129,7 +2130,7 @@ async function createJournal(name, pages = JOURNALS[name].pages, { tables } = JO
     "ownership.default": Math.max(entry.ownership.default ?? NONE, entryLevel)
   });
   else entry = await JournalEntry.implementation.create({
-    name, pages: data, ownership: { default: entryLevel }, flags: { [MODULE_ID]: { journal: name } }
+    ...journalPlace(name), pages: data, ownership: { default: entryLevel }, flags: { [MODULE_ID]: { journal: name } }
   });
 
   // Le pagine generate sono state lette fuori dalla coda: un ricordo arrivato nel frattempo le avrebbe rese vecchie.
@@ -2178,6 +2179,165 @@ async function updateJournalPages(entry, data, entryChanges) {
   if ( updates.length ) await entry.updateEmbeddedDocuments("JournalEntryPage", updates);
   if ( creates.length ) await entry.createEmbeddedDocuments("JournalEntryPage", creates);
   await entry.update(entryChanges);
+}
+
+/* -------------------------------------------- */
+/*  Ordine dei diari e guida del DM             */
+/* -------------------------------------------- */
+
+/** Cartelle dei diari dell'avventura, riconosciute dagli id dell'importazione. */
+const BOOK_FOLDERS = {
+  start: "N2I4MDI5ZDAwZmYz",
+  intro: "YmQxYjRhNzZjM2Zm",
+  chapters: [null, "NWJjMDNmMzkwYzg5", "M2M0ODJhMDFlYmYz", "ZGJjMzI5MmUxZTQ5", "M2Y3ZmM1OGFhMmQ0", "NjZiZjA5NDNmYzQ2",
+    "ZTk2OGUyNWFlZWI1", "MjZiNjY0MWE0NDVm"],
+  paths: ["NmY3NWFlMTZiMzQx", "ZTE0MzlhZjY1Mjlk", "Y2NiZTc1ZWMwM2E2"],             // i tre percorsi di fazione del capitolo 4
+  // Riquadri, Appendici, Dispense supplementari, Tesoro, Creature, Dispense illustrate
+  references: ["ZTU3NTI0MGM3ZDc5", "NDVjMjk4NGUyOTVl", "MTg2MmQ3ZjJmZDBm", "YzVhZmYyNGNmYmQ3", "YjJjODg3ZWQ3NjA1", "NzBmYThhMTA0ZDJl"]
+};
+const REFERENCES_FOLDER = "RemixRiferimenti";
+const GUIDE_ID = "RemixGuidaDM0001";
+const CREDITS_ENTRY = "YjY2YTI0NjE0ZTFl";
+
+/** Nome, cartella e ordine di ogni diario di JOURNALS: in cima al suo capitolo. */
+const { start: START, intro: INTRO, chapters: CHAPTERS } = BOOK_FOLDERS;
+const JOURNAL_PLACES = {
+  "Remix: blocco 1": ["Remix 1 · Rivali, rivelazioni, ruidium", START, -20000],
+  "Remix: blocco 2": ["Remix 2 · Jigow e il Festival", CHAPTERS[1], -20000],
+  "Remix: blocco 3": ["Remix 3 · Finale dell'Emerald Grotto", CHAPTERS[1], -10000],
+  "Remix: blocco 4": ["Remix 4 · Verso Bazzoxan, la visione", CHAPTERS[2], -10000],
+  "Remix: blocco 5": ["Remix 5 · Gli studiosi a Bazzoxan", CHAPTERS[3], -20000],
+  "Remix: blocco 6": ["Remix 6 · Betrayers' Rise", CHAPTERS[3], -10000],
+  "Remix: blocco 7": ["Remix 7 · Cael Morrow a punti", CHAPTERS[5], -10000],
+  "Remix: blocco 8": ["Remix 8 · Missioni di fazione", CHAPTERS[4], -10000],
+  "Remix: blocco 9": ["Remix 9 · Netherdeep e finale", CHAPTERS[6], -10000],
+  "Homebrew mappe": ["Remix · Homebrew mappe", START, -10000]
+};
+function journalPlace(name) {
+  const [title, folder, sort] = JOURNAL_PLACES[name] ?? [];
+  return game.folders.get(folder) ? { name: title, folder, sort } : { name };
+}
+
+/** Le pagine della guida: numeri dei file in journal/ (remix ed extra) e delle macro, nell'ordine in cui servono. */
+const GUIDE_PAGES = [
+  { title: "Campagna: sempre a portata di mano", folder: INTRO, remix: [1, 2, 3, 4, 5], macros: [1, 2, 3, 29, 31, 32, 34] },
+  { folder: CHAPTERS[1], remix: [6, 7, 8, 9, 10, 11, 12, 49], macros: [6, 7, 37] },
+  { folder: CHAPTERS[2], remix: [50, 13, 14, 15, 16], macros: [9] },
+  { folder: CHAPTERS[3], remix: [51, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], extra: [44, 45, 46], macros: [11, 12, 13, 15, 17] },
+  { folder: CHAPTERS[4], remix: [52, 32, 33, 34, 36, 37], extra: [48], macros: [21, 22] },
+  { folder: CHAPTERS[5], remix: [53, 27, 28, 29, 30, 31, 35, 36], macros: [30, 18, 19, 21, 22] },
+  { folder: CHAPTERS[6], remix: [54, 38, 41, 39, 43], macros: [24, 25] },
+  { folder: CHAPTERS[7], remix: [55, 40, 42], extra: [47], macros: [26, 27] }
+];
+
+const GUIDE_INTRO = `<p>Una pagina per capitolo, da tenere aperta durante la sessione. In ognuna trovi, in quest'ordine:</p>
+<ol>
+<li>le pagine del remix, che dicono come giocare il capitolo: è la versione che conduci e, quando remix e libro si contraddicono, vale il remix;</li>
+<li>gli extra del pacchetto di mappe (missioni secondarie, stanze in più, scontri rivisti), dove ce ne sono;</li>
+<li>le macro da lanciare al tavolo;</li>
+<li>le sezioni del libro nell'ordine di gioco, da aprire quando serve il dettaglio: stanze, testi da leggere, statistiche. Accanto a ognuna sono indicate le pagine del remix che ne parlano.</li>
+</ol>
+<h2>Dove sono i diari</h2>
+<ul>
+<li>Ogni cartella di capitolo si apre con il suo diario del remix; sotto ci sono le sezioni del libro, nell'ordine in cui si giocano.</li>
+<li>I diari «Remix N» sono i blocchi del modulo. Dove un testo dice «blocco 7», apri «Remix 7 · Cael Morrow a punti».</li>
+<li>Quello che attraversa più capitoli sta in questa cartella: la guida, «Remix 1» e «Remix · Homebrew mappe».</li>
+<li>Appendici, tesori, dispense illustrate e riquadri del libro sono nella cartella «Riferimenti».</li>
+</ul>`;
+
+/** I testi della guida, [nome, html]: i collegamenti a pagine, macro e sezioni che mancano nel mondo si saltano. */
+function guideContents() {
+  const entries = Object.keys(JOURNALS).map(moduleJournal);
+  const pages = entries.flatMap(e => e.pages.contents);
+  const byNumber = (docs, n) => docs.find(d => Number.parseInt(d.getFlag(MODULE_ID, "file")) === n);
+  const list = (tag, items) => `<${tag}>\n${items.filter(Boolean).join("\n")}\n</${tag}>`;
+  const link = doc => `@UUID[${doc.uuid}]{${doc.name}}`;
+  const bySort = (a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, "it");
+
+  const pageItem = (n, where = true) => {
+    const page = byNumber(pages, n);
+    if ( !page ) return "";
+    const heads = [...page.text.content.matchAll(/<h3[^>]*>(.*?)<\/h3>/gs)]
+      .map(m => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    return `<li>${link(page)}${where ? ` (${esc(page.parent.name.split(" · ")[0])})` : ""}${
+      page.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER ? ", dispensa per i giocatori" : ""}${
+      heads.length ? `<br>${heads.slice(0, 6).join(" · ")}${heads.length > 6 ? " · …" : ""}` : ""}</li>`;
+  };
+  const macroItem = n => {
+    const macro = byNumber(game.macros, n);
+    if ( !macro ) return "";
+    const text = macro.command.match(/^(?:\/\/.*\r?\n)*/)[0].replace(/^\/\/ */gm, "").replace(/\s+/g, " ").trim()
+      .replace(/^Macro \([^)]*\): */, "");
+    return `<li>${link(macro)}: ${esc(text)}</li>`;
+  };
+  const bookItem = entry => {
+    const refs = pages.filter(p => p.text.content?.includes(`@UUID[JournalEntry.${entry.id}`));
+    return `<li>${link(entry)}${refs.length ? ` (nel remix: ${refs.map(link).join(", ")})` : ""}</li>`;
+  };
+  const bookItems = folder => game.journal.filter(j => (j.folder?.id === folder) && !entries.includes(j)).sort(bySort).map(bookItem);
+
+  const chapters = GUIDE_PAGES.filter(c => game.folders.get(c.folder)).map(({ title, folder, remix, extra, macros }) => {
+    const paths = game.folders.filter(f => f.folder?.id === folder).sort(bySort);
+    return [title ?? game.folders.get(folder).name, [
+      "<h2>Prima il remix</h2>", list("ol", remix.map(n => pageItem(n))),
+      ...(extra ? ["<h2>Extra homebrew</h2>", list("ul", extra.map(n => pageItem(n, false)))] : []),
+      "<h2>Macro al tavolo</h2>", list("ul", macros.map(macroItem)),
+      "<h2>Dal libro, quando serve il dettaglio</h2>",
+      list("ol", [...bookItems(folder), ...paths.map(f => `<li>${esc(f.name)}\n${list("ol", bookItems(f.id))}</li>`)])
+    ].join("\n")];
+  });
+  const where = entries.map(e => `<li>${link(e)}${e.folder ? `, nella cartella «${esc(e.folder.name)}»` : ""}</li>`);
+  return [["Come usare la guida", `${GUIDE_INTRO}\n<h2>I diari del remix</h2>\n${list("ul", where)}`], ...chapters];
+}
+
+/**
+ * All'avvio mette in ordine i diari, una volta sola: il remix in cima a ogni capitolo, i materiali di consultazione in
+ * «Riferimenti» e, quando ci sono tutti i diari del modulo, la guida del DM. Cambia solo nome, cartella e ordine, e solo
+ * di quello che è ancora dove l'hanno lasciato importazione e modulo: ciò che il GM ha già spostato resta lì.
+ */
+async function organizeJournals() {
+  const start = game.folders.get(START);
+  const names = Object.keys(JOURNALS);
+  if ( !start || !names.some(n => moduleJournal(n)) ) return;
+
+  if ( !start.getFlag(MODULE_ID, "organized") ) {
+    const { chapters, paths, references } = BOOK_FOLDERS;
+    const loose = ids => ids.map(id => game.folders.get(id)).filter(f => f && !f.folder);
+    const refs = loose(references);
+    if ( refs.length && !game.folders.get(REFERENCES_FOLDER) ) await Folder.implementation.create({
+      _id: REFERENCES_FOLDER, name: "Riferimenti", type: "JournalEntry", sorting: "a",
+      sort: (game.folders.get(chapters[7])?.sort ?? 0) + CONST.SORT_INTEGER_DENSITY
+    }, { keepId: true });
+    await Folder.implementation.updateDocuments([
+      // Lo zero la tiene prima anche con la barra laterale in ordine alfabetico.
+      { _id: START, sorting: "m", ...(start.name === "INIZIA DA QUI" ? { name: "0 · INIZIA DA QUI" } : {}) },
+      ...[INTRO, ...chapters, ...paths].map(id => game.folders.get(id)).filter(Boolean)
+        .map(f => ({ _id: f.id, sorting: "m", ...((f.id === INTRO) && !f.folder ? { folder: START } : {}) })),
+      ...refs.map(f => ({ _id: f.id, folder: REFERENCES_FOLDER }))
+    ]);
+    await JournalEntry.implementation.updateDocuments([
+      ...names.flatMap(name => {
+        const entry = moduleJournal(name);
+        if ( !entry ) return [];
+        const { name: title, ...place } = journalPlace(name);
+        // Il flag va scritto prima di cambiare nome: i diari più vecchi si riconoscono solo da quello.
+        return [{ _id: entry.id, [`flags.${MODULE_ID}.journal`]: name,
+          ...(entry.name === name ? { name: title } : {}), ...(entry.folder ? {} : place) }];
+      }),
+      ...(game.journal.get(CREDITS_ENTRY)?.folder?.id === START ? [{ _id: CREDITS_ENTRY, sort: 30000 }] : [])
+    ]);
+    await start.setFlag(MODULE_ID, "organized", true);
+    ui.notifications.info("Remix Netherdeep: diari in ordine, il remix è in cima a ogni capitolo.");
+  }
+
+  if ( start.getFlag(MODULE_ID, "guide") || !names.every(n => moduleJournal(n)) ) return;
+  if ( !game.journal.get(GUIDE_ID) ) await JournalEntry.implementation.create({
+    _id: GUIDE_ID, name: "Guida del DM: scalette dei capitoli", folder: START, sort: -30000,
+    pages: guideContents().map(([name, content], i) => ({
+      name, type: "text", sort: (i + 1) * CONST.SORT_INTEGER_DENSITY, text: { content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
+    }))
+  }, { keepId: true });
+  await start.setFlag(MODULE_ID, "guide", true);
 }
 
 /* -------------------------------------------- */
@@ -4387,7 +4547,7 @@ Hooks.once("init", () => {
     memoryOrderReport, promptMemoryState, rivalsFinale, promptRivalsFinale, netherdeepEpilogue, promptNetherdeepEpilogue,
     activateEncounter, promptActivateEncounter, createCaelScene, lockScene, importMapScenes, promptImportMapScenes,
     applyMapVariant, promptMapVariant, importHomebrewActors, tuneGrotto, promptTuneGrotto,
-    syncJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
+    syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
   };
 });
 
@@ -4401,7 +4561,7 @@ Hooks.once("ready", async () => {
     console.error(err);
     ui.notifications.error("Remix Netherdeep: non riesco a creare le macro, vedi la console (F12).");
   }
-  for ( const step of [syncJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7] ) {
+  for ( const step of [syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7] ) {
     try {
       await step();
     } catch(err) {
