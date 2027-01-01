@@ -2961,7 +2961,7 @@ async function placeTokens(scene, list) {
 
 /** Dati di placeTokens: punti ferita di partenza, e più copie dello stesso attore. */
 const tokenHp = value => ({ delta: { system: { attributes: { hp: { value } } } } });
-const tokenCopies = (id, spots, data) => spots.map(([x, y]) => [id, x, y, 1, data]);
+const tokenCopies = (id, spots, data) => spots.map(([x, y, width = 1]) => [id, x, y, width, data]);
 
 /**
  * Trova o crea una regione col suo comportamento. Senza il flag «map»: un reimport delle mappe la lascia al suo posto.
@@ -3571,7 +3571,7 @@ function chapter4Tokens() {
     "cap4-sigil": [
       ["FT9ngypdylGEMVK6", 210, 1470, 1, seen],                                    // Jor Raashid, S1
       ["IfXVE9U9xnTMSPDc", 2520, 1120, 1, seen],                                   // Kareema, S4
-      ...tokenCopies("M2QyNDk4NGVkZTk1", [[2100, 700], [2240, 700], [2380, 700], [2100, 1260], [2240, 1260], [2380, 1260]]),
+      ...tokenCopies("M2QyNDk4NGVkZTk1", [2100, 2240, 2380].flatMap(x => [[x, 700, 2], [x, 1190, 2]])),
       [ASSASSIN, 3080, 1190, 1, small ? tokenHp(60) : {}],                         // Uno solo attacca: l'altro scappa con la notizia
       ["Mjc1ODU2YjE2YTlm", 1890, 1050, 1],                                         // Cryon, all'uscita
       ...tokenCopies(EXCAVATOR, [[1820, 980], [1820, 1120]].slice(0, small ? 1 : 2)),

@@ -41,8 +41,8 @@ await import("../scripts/main.mjs");
 const { prepareChapter4 } = modules.get(ID).api;
 
 const ELEPHANT = "OGJhMzkyYzkzMjMw", STALKER = "ZWVlODYwM2VmZjBi", ASSASSIN = "NjFmNWZiZDE3NGI0", DIGGER = "NmViY2QwZDE3Zjg5", GUARD = "NzcwMjA4NDE1M2Yz";
-const KNIGHT = "NWNjNTdjY2M1NzU3", SATZRAK = "cUOKqfWJJBGBMlGi", MONK = "OWE2OWE0ZWUxMTll";
-for ( const id of [ELEPHANT, STALKER, ASSASSIN, DIGGER, GUARD, KNIGHT, SATZRAK, MONK] ) actors.push(actor(id));
+const KNIGHT = "NWNjNTdjY2M1NzU3", SATZRAK = "cUOKqfWJJBGBMlGi", MONK = "OWE2OWE0ZWUxMTll", STATUE = "M2QyNDk4NGVkZTk1";
+for ( const id of [ELEPHANT, STALKER, ASSASSIN, DIGGER, GUARD, KNIGHT, SATZRAK, MONK, STATUE] ) actors.push(actor(id));
 for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", hasPlayerOwner: true }));
 const book = doc({ flags: { [ID]: { journal: true } } });
 const page = (id, file) => doc({ id, parent: book, name: id, flags: { [ID]: { file } } });
@@ -76,6 +76,7 @@ const of = (scene, id) => scene.tokens.filter(t => t.actorId === id);
 const start = t => t.delta?.system.attributes.hp.value;
 assert.deepEqual([of(bazaar, ELEPHANT).map(start), of(sigil, ASSASSIN).map(start), of(sigil, DIGGER).length], [[undefined, undefined, 46], [60], 1], "taratura per tre");
 assert.deepEqual(of(bazaar, SATZRAK).map(t => [start(t), t.actorLink, t.hidden]), [[45, false, false]], "i punti ferita ridotti restano sul token");
+assert.deepEqual(of(sigil, STATUE).map(t => [t.width, t.y]), Array(3).fill([[2, 700], [2, 1190]]).flat(), "statue Grandi, dentro i muri");
 assert.ok(of(sigil, KNIGHT).every(t => (t.name === "Hand of Ord") && t.hidden && (t.disposition === 0)));
 assert.deepEqual(of(run, GUARD).map(t => [t.level, t.elevation]), [...Array(4).fill(["L0", undefined]), ...Array(4).fill(["L2", 20])], "guardie al piano del caveau");
 assert.deepEqual(run.regions.map(r => [r.levels, r.behaviors[0].type]), [[["L0", "L1"], "changeLevel"], [["L1", "L2"], "changeLevel"]]);
