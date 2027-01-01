@@ -44,4 +44,17 @@ for ( const [dc, expected] of [[null, 20], [12, 12]] ) {
   assert.equal(result.failures, 0);
   assert.equal(item.system.quantity, 1);
 }
+
+// Tiro andato in errore o annullato: le once non usate tornano, senza cancellare quelle arrivate nel frattempo.
+{
+  const item = { getFlag: () => true, system: { quantity: 3 }, async update(c) { this.system.quantity = c["system.quantity"]; } };
+  const actor = { name: "PG", items: [item], effects: [], rollSavingThrow: async () => { throw new Error("tiro rotto"); } };
+  form = { mode: "heightened", spellLevel: 1, dc: 20 };
+  await assert.rejects(promptRuidium(actor), /tiro rotto/);
+  assert.equal(item.system.quantity, 3);
+  const rolls = [() => { item.system.quantity += 10; return [{ total: 25 }]; }, () => null];
+  actor.rollSavingThrow = async () => rolls.shift()();
+  assert.equal((await promptRuidium(actor)).ounces, 1);
+  assert.equal(item.system.quantity, 12);
+}
 console.log("ok");

@@ -37,12 +37,14 @@ Object.assign(globalThis, {
   Folder: factory(folders), Actor: factory(actors), Item: factory(items), Playlist: factory(playlists),
   Hooks: { once: (name, fn) => { if ( name === "init" ) fn(); }, on() {}, off() {} }
 });
+let ready;
+Hooks.once = (name, fn) => { if ( name === "init" ) fn(); else ready = fn; };
 await import("../scripts/main.mjs");
-const { prepareChapter5 } = modules.get(ID).api;
+const { prepareChapter5, importMapScenes } = modules.get(ID).api;
 
 const MAW = "MTRjMWRjOTk5OWM0", EMBRACE = "MWI4NjkyNGUxMjU2", CRESCENT = "KVf8BF30Pdz0BnGP", INSIGHT = "ZDc5MWQ1OTU3YzA0", ABOLETH = "Y2E5NmNlM2I5ZDIw";
 for ( const id of [MAW, EMBRACE, CRESCENT, INSIGHT, ABOLETH] ) actors.push(actor(id));
-for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", hasPlayerOwner: true }));
+const addParty = () => { for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", hasPlayerOwner: true })); };
 const book = doc({ flags: { [ID]: { journal: true } } });
 book.pages = [doc({ id: "scheda", parent: book, name: "Scheda", flags: { [ID]: { file: "53-scheda-dm-capitolo-5.html" } } })];
 journal.push(book);
@@ -60,7 +62,17 @@ const classic = parent({ id: "MGIxNDFkMjY1YWIw", tokens: list([
   doc({ id: "insight", actorId: INSIGHT, hidden: false, disposition: -1 })]) });
 game.scenes = list([city, classic]);
 
-await prepareChapter5();
+// Avvio senza personaggi assegnati: il capitolo aspetta, o resterebbe tarato per quattro.
+const { error } = console;
+console.error = () => {};
+Object.assign(ui.notifications, { error() {} });
+game.users.activeGM = game.user;
+await ready();
+assert.deepEqual([city.flags[ID].chapter5, city.tokens.length], [undefined, 0]);
+addParty();
+await ready();
+console.error = error;
+assert.equal(city.flags[ID].chapter5, true);
 const of = id => city.tokens.filter(t => t.actorId === id);
 const start = t => t.delta?.system.attributes.hp.value;
 assert.deepEqual([of(MAW).length, start(of(EMBRACE)[0]), start(of(CRESCENT)[0]), of(CRESCENT)[0].actorLink], [2, 110, 71, false], "taratura per tre");
@@ -84,6 +96,33 @@ assert.deepEqual(size(), before);
 city.tokens.length = 0;
 await prepareChapter5();
 assert.equal(city.tokens.length, 0);
+
+// Reimportare le mappe rifà i muri da capo: il capitolo si prepara di nuovo e le porte tornano.
+{
+  const original = [[1254, 4620, 1806, 4620], [1806, 4620, 1800, 4434], [2454, 5172, 2874, 5172]];
+  Object.assign(city, {
+    async unsetFlag(_, k) { delete this.flags[ID][k]; },
+    async update({ flags }) { Object.assign(this.flags[ID], flags?.[ID]); },
+    getEmbeddedCollection(type) { return this[lists[type]] ?? []; }
+  });
+  for ( const w of city.walls ) (w.flags[ID] ??= {}).map = true;
+  Object.assign(foundry, { documents: { JournalEntryPage: { slugifyHeading: s => s } }, applications: { api: { DialogV2: { confirm: async () => true } } } });
+  Object.assign(CONST, { GRID_TYPES: { SQUARE: 1 }, FOG_EXPLORATION_MODES: { DISABLED: 0, SHARED: 2 } });
+  Object.assign(globalThis, { DOMParser: class {} });
+  ui.notifications.warn = () => {};
+  game.world = { id: "test" };
+  const level = (name, bottom, walls = []) => ({ name, elevation: { bottom, top: bottom + 10 }, src: "x.webp", walls, lights: [] });
+  const catalog = { folder: "Capitolo 5", scenes: [{ key: "cap5-cael", name: "Cael", heading: "x", width: 1, height: 1, grid: {}, vision: true, pins: [],
+    levels: [level("M15 · Sotterraneo", -10), level("Città", 0, original.map(c => ({ c }))), level("M3 · Primo piano", 10)] }] };
+  globalThis.fetch = async () => ({ ok: true, json: async () => catalog });
+  const { updateEmbeddedDocuments } = city;
+  city.updateEmbeddedDocuments = async function(type, all) { if ( type !== "Level" ) return updateEmbeddedDocuments.call(this, type, all); };
+  await importMapScenes(5);
+  assert.equal(at("M9 · Arco del tempio").length, 2, "le porte tornano dopo un reimport");
+  assert.equal(city.flags[ID].chapter5, true);
+  assert.equal(city.walls.length, 9);
+  city.tokens.length = 0;
+}
 city.flags[ID] = { map: "cap5-cael", locked: true };
 await prepareChapter5();
 assert.equal(city.tokens.length, 0, "scena bloccata: non si tocca");

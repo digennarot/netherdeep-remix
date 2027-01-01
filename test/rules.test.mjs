@@ -112,6 +112,26 @@ for ( const [saved, party, rivals, expected] of [["", "cobalt", "", "consortium"
   assert.doesNotMatch(asked[0], /Copia del GM/, "si rifà l'originale, non la copia");
 }
 
+/* Netherdeep: se la dispensa non si carica, il ricordo salvato si mostra lo stesso. */
+{
+  foundry.utils.deepClone = structuredClone;
+  foundry.utils.objectsEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const { fetch: realFetch, console: { error } } = globalThis;
+  const chat = [];
+  const warned = [];
+  game.journal = [{ getFlag: () => "Remix: blocco 9", pages: [{ ...flag("file", "43-dispensa-ricordi.html"), update: () => assert.fail("senza testo non si scrive") }] }];
+  ChatMessage.implementation.create = async d => { chat.push(d.content); };
+  ui.notifications.warn = m => { warned.push(m); };
+  console.error = () => {};
+  globalThis.fetch = async url => (url.includes("43-dispensa") ? { ok: false } : realFetch(url));
+  await api.apotheonMemory({ n: 3 });
+  Object.assign(globalThis, { fetch: realFetch });
+  console.error = error;
+  assert.equal(store.netherdeep.seen.length, 1);
+  assert.match(chat[0], /Ricordo A/);
+  assert.equal(warned.length, 1, "avvisa il GM");
+}
+
 /* Macro: le ritirate dal modulo spariscono, quelle del GM restano, e la nuova nasce una volta sola. */
 {
   const deleted = [];

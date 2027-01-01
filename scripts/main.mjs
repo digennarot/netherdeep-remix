@@ -164,15 +164,18 @@ async function useRuidium(actor, { mode = "component", spellLevel = 0, dc = DEFA
 
   // Un tiro salvezza per ogni oncia: la regola base ne chiede uno, la metamagia uno per oncia.
   const results = [];
-  for ( let i = 0; i < ounces; i++ ) {
-    const result = await corruptionSave(actor, { dc });
-    if ( !result ) break;
-    results.push(result);
+  try {
+    for ( let i = 0; i < ounces; i++ ) {
+      const result = await corruptionSave(actor, { dc });
+      if ( !result ) break;
+      results.push(result);
+    }
+  } finally {
+    // Tiro annullato o andato in errore: le once senza tiro salvezza tornano nell'inventario, che intanto può essere cambiato.
+    const unused = ounces - results.length;
+    if ( unused ) await item.update({ "system.quantity": item.system.quantity + unused });
   }
-
-  // Tiro annullato: le once senza tiro salvezza tornano nell'inventario.
   const spent = results.length;
-  if ( spent < ounces ) await item.update({ "system.quantity": available - spent });
   if ( !spent ) return null;
 
   const failures = results.filter(r => !r.success).length;
@@ -180,7 +183,7 @@ async function useRuidium(actor, { mode = "component", spellLevel = 0, dc = DEFA
   await ChatMessage.implementation.create({
     speaker: ChatMessage.implementation.getSpeaker({ actor }),
     content: `<h3>Ruidium: ${label}</h3>`
-      + `<p>Once consumate: <strong>${spent}</strong> (ne restano ${available - spent}). CD ${dc}.</p>`
+      + `<p>Once consumate: <strong>${spent}</strong> (ne restano ${item.system.quantity}). CD ${dc}.</p>`
       + (spent < ounces ? `<p><em>Tiro annullato: ${ounces - spent} once restituite.</em></p>` : "")
       + `<ul>${list}</ul>`
       + (failures ? `<p><strong>${failures}</strong> livelli di indebolimento.</p>` : "<p>Nessuna conseguenza.</p>")
@@ -1892,8 +1895,15 @@ function modulePage(file) {
 async function refreshDynamicPage(file, state = getNetherState()) {
   const { render, block, label } = DYNAMIC_PAGES[file];
   const page = modulePage(file);
-  const ok = !!page && await page.update({ "text.content": await render(state) })
-    .then(() => true, err => { console.error(err); return false; });
+  let ok = false;
+  try {
+    if ( page ) {
+      await page.update({ "text.content": await render(state) });
+      ok = true;
+    }
+  } catch(err) {
+    console.error(err);
+  }
   if ( !ok ) ui.notifications.warn(`${label} non aggiornata: ${rebuildHint(block)}`);
 }
 
@@ -2745,13 +2755,18 @@ async function importMapScenes(chapter) {
   const locked = scenes.filter(d => existing.get(d.key)?.getFlag(MODULE_ID, "locked"));
   const todo = scenes.filter(d => !locked.includes(d));
   const redo = todo.filter(d => existing.has(d.key)).length;
+  const prepared = redo ? game.scenes.filter(s => s.getFlag(MODULE_ID, `chapter${chapter}`)) : [];
   const ok = await foundry.applications.api.DialogV2.confirm({
     window: { title: `Mappe del capitolo ${chapter}` },
     content: `<p>Creo <strong>${todo.length - redo}</strong> scene nuove${redo
       ? ` e rifaccio sfondi, muri, luci, pin e regioni di <strong>${redo}</strong> già importate (token e aggiunte tue restano)` : ""}.</p>
+      ${prepared.length ? `<p>Poi il modulo prepara di nuovo il capitolo: porte, passaggi e pin tornano a posto, ma tornano anche i token,
+        i PNG, gli oggetti e la playlist del modulo che avevi cancellato.</p>` : ""}
       ${locked.length ? `<p>Salto le scene bloccate: ${locked.map(d => esc(d.name)).join(", ")}.</p>` : ""}`
   });
   if ( !ok ) return;
+  // Rifare muri e pin toglie anche quelli della preparazione del capitolo: via il segno, così se l'import si interrompe ci pensa l'avvio.
+  for ( const s of prepared ) await s.unsetFlag(MODULE_ID, `chapter${chapter}`);
   const headings = bookHeadings();
   const missing = new Set();
   const done = [];
@@ -2766,6 +2781,7 @@ async function importMapScenes(chapter) {
   const unlinked = await linkMapPassages();
   if ( unlinked.length ) ui.notifications.info(`Passaggi da collegare quando importi la scena di arrivo: ${unlinked.join("; ")}`);
   ui.notifications.info(`Capitolo ${chapter}: ${done.length} scene pronte nella cartella «${folder?.name ?? "senza cartella"}».`);
+  if ( prepared.length ) await PREPARE_CHAPTERS[chapter - 1]();
   return done;
 }
 
@@ -2972,9 +2988,12 @@ const GROTTO_SHARK = "ODc4ODU5NDdlNTBh";
 const GROTTO_IRVAN = "MWY1NDI5OGJlMTRm";
 const GROTTO_SCENE = "MGIxNjhiNDE3ZDc4"; // lo squalo sta anche nella galleria «Pagina dei token», da lasciare com'è
 
+/** Quanti personaggi sono assegnati ai giocatori. */
+const partySize = () => game.actors?.filter(a => (a.type === "character") && a.hasPlayerOwner).length ?? 0;
+
 /** Al tavolo ci sono al massimo tre personaggi? Senza personaggi assegnati si usa la taratura per quattro. */
 function isSmallParty() {
-  const party = game.actors?.filter(a => (a.type === "character") && a.hasPlayerOwner).length ?? 0;
+  const party = partySize();
   return (party > 0) && (party <= 3);
 }
 
@@ -3589,21 +3608,6 @@ async function prepareRiseMap(scene, sheet) {
   }]);
 }
 
-/** Nella mappa del libro: guardie e rivali neutrali; con tre personaggi una bocca e i ragni in meno, un orco già ferito. */
-async function fixClassicRise() {
-  const scene = game.scenes.get(CLASSIC_RISE);
-  if ( !scene || scene.getFlag(MODULE_ID, "locked") || scene.tokens.some(t => t.actor?.hasPlayerOwner) ) return;
-  const friends = new Set([AURORA_VETERAN, AURORA_KNIGHT, ...Object.values(RIVALS_TIER2)]);
-  const updates = scene.tokens.filter(t => friends.has(t.actorId) && (t.disposition === CONST.TOKEN_DISPOSITIONS.HOSTILE))
-    .map(t => ({ _id: t.id, disposition: 0 }));
-  if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates);
-  if ( !isSmallParty() ) return;
-  const extras = ["ZjNmYmJlZTc0NzA2", "YjFlODE2M2M4N2Vi", "ZjA3NTY2MjllNGVi"].filter(id => scene.tokens.get(id)?.hidden);
-  if ( extras.length ) await scene.deleteEmbeddedDocuments("Token", extras);
-  const orc = scene.tokens.get("OTNjY2ZjYzgxNDYw");
-  if ( orc?.hidden && (orc.actor?.system.attributes.hp.value > 46) ) await orc.actor.update({ "system.attributes.hp.value": 46 });
-}
-
 const WONDROUS = { type: { value: "wondrous" }, properties: ["mgc"] };
 
 const CHAPTER3_ITEMS = [
@@ -3664,7 +3668,10 @@ async function prepareChapter3() {
     if ( tokens[key] ) await placeTokens(scene, tokens[key]);
   }
   await prepareRiseMap(rise, sheet);
-  await fixClassicRise();
+  // Con tre personaggi una bocca e i ragni in meno, e un orco già ferito.
+  await fixClassic([CLASSIC_RISE], [AURORA_VETERAN, AURORA_KNIGHT, ...Object.values(RIVALS_TIER2)], {
+    remove: ["ZjNmYmJlZTc0NzA2", "YjFlODE2M2M4N2Vi", "ZjA3NTY2MjllNGVi"], hp: { OTNjY2ZjYzgxNDYw: 46 }
+  });
   const ruins = scenes.get("cap2-ruins-of-sorrow");
   if ( rise.folder && ruins?.folder?.name.startsWith("Capitolo 2") ) await ruins.update({ folder: rise.folder.id });
   await rise.setFlag(MODULE_ID, "chapter3", true);
@@ -4424,6 +4431,8 @@ async function prepareChapter7() {
     audio ? ", con una playlist dallo stesso nome" : ""}.</p>`);
 }
 
+const PREPARE_CHAPTERS = [prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7];
+
 /* -------------------------------------------- */
 /*  Installazione nel mondo                     */
 /* -------------------------------------------- */
@@ -4536,18 +4545,15 @@ Hooks.once("init", () => {
     scope: "world", config: false, type: Object, default: {}
   });
   game.modules.get(MODULE_ID).api = {
-    METAMAGIC, isCorrupted, corrupt, addExhaustion, corruptionSave, useRuidium, promptRuidium, getRuidiumItem,
-    installMacros, finaleLottery, promptFinaleLottery, emeraldAnnouncement, promptEmeraldAnnouncement,
-    VISION_ENDINGS, apotheonVision, promptApotheonVision,
-    SCHOLARS, getScholarAttitudes, scholarsWhereabouts, scholarAttitudesReport, promptScholarAttitudes,
-    heistPlan, promptHeistPlan, RIVAL_MODES, risePlan, promptRisePlan, GUIDES, riseCrossing, promptRiseCrossing, drawText, createJournal, promptCreateJournal, importTables,
-    ALERT_LEVELS, caelMap, getCaelState, caelTravel, promptCaelTravel, caelReport, promptCaelControl,
-    CLOCK_OWNERS, contests, getFactionState, clocksReport, factionTurn, promptFactionTurn, promptFactionClocks,
-    RIVALS, CHOICES, memories, epilogues, getNetherState, apotheonMemory, promptApotheonMemory, checkMemoryOrder,
-    memoryOrderReport, promptMemoryState, rivalsFinale, promptRivalsFinale, netherdeepEpilogue, promptNetherdeepEpilogue,
-    activateEncounter, promptActivateEncounter, createCaelScene, lockScene, importMapScenes, promptImportMapScenes,
-    applyMapVariant, promptMapVariant, importHomebrewActors, tuneGrotto, promptTuneGrotto,
-    syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
+    // Solo ciò che usano le macro e i test.
+    corruptionSave, promptRuidium, installMacros, promptFinaleLottery, promptEmeraldAnnouncement,
+    promptApotheonVision, scholarsWhereabouts, promptScholarAttitudes, promptHeistPlan, promptRisePlan,
+    promptRiseCrossing, createJournal, promptCreateJournal, caelTravel, promptCaelTravel, promptCaelControl,
+    factionTurn, promptFactionTurn, promptFactionClocks, apotheonMemory, promptApotheonMemory, checkMemoryOrder,
+    promptMemoryState, promptRivalsFinale, promptNetherdeepEpilogue, promptActivateEncounter, createCaelScene,
+    lockScene, importMapScenes, promptImportMapScenes, promptMapVariant, importHomebrewActors, tuneGrotto,
+    promptTuneGrotto, syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1,
+    prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
   };
 });
 
@@ -4561,7 +4567,10 @@ Hooks.once("ready", async () => {
     console.error(err);
     ui.notifications.error("Remix Netherdeep: non riesco a creare le macro, vedi la console (F12).");
   }
-  for ( const step of [syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7] ) {
+  // Taratura e capitoli si fanno una volta sola e dipendono da quanti sono i personaggi: senza nessuno si aspetta.
+  const party = partySize();
+  if ( !party ) ui.notifications.info("Remix Netherdeep: assegna i personaggi ai giocatori e ricarica, poi preparo scene e capitoli.");
+  for ( const step of [syncJournals, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS] : [])] ) {
     try {
       await step();
     } catch(err) {
