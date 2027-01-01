@@ -1946,15 +1946,163 @@ async function importTables(file) {
   }
 }
 
+/** I diari del modulo: [nome della pagina, file in journal/, livello di proprietà] e le tabelle da importare. */
+const JOURNALS = {
+  "Remix: blocco 1": { pages: [
+    ["Gestire i rivali", "01-gestire-i-rivali.html", "NONE"],
+    ["Lista delle rivelazioni", "02-lista-delle-rivelazioni.html", "NONE"],
+    ["Storia di Alyxian: dove seminarla", "03-storia-di-alyxian.html", "NONE"],
+    ["Ruidium: le modifiche del remix", "04-ruidium-remix.html", "NONE"],
+    ["Dispensa: il ruidium e la magia", "05-dispensa-ruidium-giocatori.html", "OBSERVER"]
+  ] },
+  "Remix: blocco 2": { tables: "tabelle-blocco2.json", pages: [
+    ["Jigow: la città che si muove", "06-jigow-citta-in-movimento.html", "NONE"],
+    ["Il Festival del Merito: due strutture", "07-festival-del-merito.html", "NONE"],
+    ["Eventi in più e indizi", "08-eventi-e-indizi-festival.html", "NONE"],
+    ["Labirinto e indovinelli", "09-labirinto-e-indovinelli.html", "NONE"],
+    ["Dispensa: gli indovinelli di Colbu Kaz", "10-dispensa-indovinelli.html", "OBSERVER"]
+  ] },
+  "Remix: blocco 3": { pages: [
+    ["La grande finale: perché due squadre?", "11-grande-finale-squadre.html", "NONE"],
+    ["Il grande annuncio", "12-grande-annuncio.html", "NONE"],
+    ["Scheda del DM: la grotta per quattro", "49-scheda-dm-grotta.html", "NONE"]
+  ] },
+  "Remix: blocco 4": { pages: [
+    ["La strada per Bazzoxan", "13-strada-per-bazzoxan.html", "NONE"],
+    ["La visione dell'Apotheon", "14-visione-apotheon.html", "NONE"],
+    ["Indizi verso Bazzoxan", "15-indizi-verso-bazzoxan.html", "NONE"],
+    ["Dispensa: il quaderno di Galsariad", "16-quaderno-galsariad.html", "NONE"],
+    ["Scheda del DM: capitolo 2", "50-scheda-dm-capitolo-2.html", "NONE"]
+  ] },
+  "Remix: blocco 5": { tables: "tabelle-blocco5.json", pages: [
+    ["Gli studiosi di Ank'Harel", "17-studiosi-di-ankharel.html", "NONE"],
+    ["Scheda: Prolix Yusaf", "18-scheda-prolix.html", "NONE"],
+    ["Scheda: Question", "19-scheda-question.html", "NONE"],
+    ["Scheda: Aloysia Telfan", "20-scheda-aloysia.html", "NONE"],
+    ["Intrecci, luoghi e indizi", "21-intrecci-luoghi-indizi.html", "NONE"],
+    ["Il nemico tra gli studiosi", "22-il-nemico-tra-gli-studiosi.html", "NONE"],
+    ["Scheda del DM: capitolo 3", "51-scheda-dm-capitolo-3.html", "NONE"]
+  ] },
+  "Remix: blocco 6": { tables: "tabelle-blocco6.json", pages: [
+    ["Betrayers' Rise: il remix", "23-betrayers-rise-remix.html", "NONE"],
+    ["Alyxian nel Betrayers' Rise", "24-alyxian-nel-rise.html", "NONE"],
+    ["Dispensa: il bassorilievo dei Barbed Fields", "25-dispensa-bassorilievo.html", "OBSERVER"],
+    ["Dispensa: la statua di Torog", "26-dispensa-statua-torog.html", "OBSERVER"]
+  ] },
+  "Remix: blocco 7": { tables: "tabelle-blocco7.json", pages: [
+    ["Cael Morrow: il remix", "27-cael-morrow-remix.html", "NONE"],
+    ["Mappa a punti di Cael Morrow", "28-mappa-a-punti.html", "NONE"],
+    ["Accesso a Cael Morrow e sicurezza", "29-accesso-e-sicurezza.html", "NONE"],
+    ["Controllo territoriale", "30-controllo-territoriale.html", "NONE"],
+    ["Dispensa: rilievo dell'Allegiance", "31-dispensa-rilievo.html", "OBSERVER"],
+    ["Scheda del DM: capitolo 5", "53-scheda-dm-capitolo-5.html", "NONE"]
+  ] },
+  "Remix: blocco 8": { tables: "tabelle-blocco8.json", pages: [
+    ["Missioni di fazione: il remix", "32-missioni-di-fazione-remix.html", "NONE"],
+    ["Ank'Harel: posta in gioco e rivelazioni", "33-ankharel-posta-e-rivelazioni.html", "NONE"],
+    ["Le contese di Ank'Harel", "34-contese-di-ankharel.html", "NONE"],
+    ["Le contese di Cael Morrow", "35-contese-di-cael-morrow.html", "NONE"],
+    ["Squadre, orologi e mosse delle fazioni", "36-squadre-orologi-mosse.html", "NONE"],
+    ["Dispensa: le fazioni di Ank'Harel", "37-dispensa-fazioni-ankharel.html", "OBSERVER"],
+    ["Scheda del DM: capitolo 4", "52-scheda-dm-capitolo-4.html", "NONE"]
+  ] },
+  "Remix: blocco 9": { tables: "tabelle-blocco9.json", pages: [
+    ["Il Netherdeep: il remix", "38-netherdeep-remix.html", "NONE"],
+    ["Ricordi dell'Apotheon: visioni fuori ordine", "39-ricordi-fuori-ordine.html", "NONE"],
+    ["I rivali al finale", "40-rivali-al-finale.html", "NONE"],
+    ["Le missioni 6: entrare nel Netherdeep", "41-missioni-6.html", "NONE"],
+    ["Epiloghi: fazioni e rivali", "42-epiloghi.html", "NONE"],
+    ["Dispensa: ricordi dell'Apotheon", "43-dispensa-ricordi.html", "OBSERVER"],
+    ["Scheda del DM: capitolo 6", "54-scheda-dm-capitolo-6.html", "NONE"],
+    ["Scheda del DM: capitolo 7", "55-scheda-dm-capitolo-7.html", "NONE"]
+  ] },
+  "Homebrew mappe": { pages: [
+    ["Ruins of Sorrow", "45-ruins-of-sorrow.html", "NONE"],
+    ["Stanze extra del Betrayers' Rise", "44-stanze-extra-rise.html", "NONE"],
+    ["On a Red Rock Trail", "46-red-rock-trail.html", "NONE"],
+    ["Guida al Guided District e ai templi", "48-guided-district.html", "NONE"],
+    ["Il Cuore della Disperazione, rivisto", "47-cuore-rivisto.html", "NONE"]
+  ] }
+};
+
+/** Impronta del testo di una pagina; ignora le differenze che introduce Foundry quando salva l'HTML. */
+function textHash(html) {
+  let h = 5381;
+  for ( const c of html.replace(/\r\n/g, "\n").replace(/<(br|hr) ?\/>/g, "<$1>").trim() ) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+/** Impronte dei testi della v1.2.5 cambiati dopo: le pagine nate allora non hanno ancora il flag synced. */
+const LEGACY_HASHES = {
+  "11-grande-finale-squadre.html": "1lpwto5",
+  "12-grande-annuncio.html": "1ixj7mw",
+  "13-strada-per-bazzoxan.html": "bx5i8c"
+};
+
+/** I dati di una pagina di diario nata da un file del modulo. */
+const pageData = ([name, file, level], content, sort) => ({
+  name, type: "text", sort,
+  text: { content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML },
+  ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS[level] },
+  flags: { [MODULE_ID]: { file, synced: textHash(content) } }
+});
+
+/**
+ * All'avvio porta nei diari già creati i testi nuovi del modulo e le pagine che mancano. Una pagina si aggiorna solo
+ * se il suo testo è ancora quello scritto dal modulo (flag synced): quelle ritoccate a mano non si toccano, e una
+ * pagina cancellata dal GM non torna (flag files del diario). Nome, permessi e ordine restano quelli del mondo.
+ */
+async function syncJournals() {
+  let changed = 0;
+  for ( const [name, { pages }] of Object.entries(JOURNALS) ) {
+    const entry = moduleJournal(name);
+    if ( !entry ) continue;
+    const known = entry.getFlag(MODULE_ID, "files") ?? [];
+    const updates = [];
+    const creates = [];
+    let sort = Math.max(0, ...entry.pages.map(p => p.sort));
+    for ( const def of pages ) {
+      const [pageName, file] = def;
+      if ( file in DYNAMIC_PAGES ) continue;
+      // Le pagine più vecchie non hanno il flag file: si riconoscono dal nome.
+      const page = entry.pages.find(p => p.getFlag(MODULE_ID, "file") === file)
+        ?? entry.pages.find(p => !p.getFlag(MODULE_ID, "file") && (p.name === pageName));
+      if ( !page && known.includes(file) ) continue;
+      const content = await fetchText(`journal/${file}`);
+      if ( !page ) {
+        creates.push(pageData(def, content, sort += CONST.SORT_INTEGER_DENSITY));
+        continue;
+      }
+      const next = textHash(content);
+      const now = textHash(page.text.content ?? "");
+      const synced = page.getFlag(MODULE_ID, "synced");
+      const flags = { [`flags.${MODULE_ID}.file`]: file, [`flags.${MODULE_ID}.synced`]: next };
+      if ( now === next ) {
+        if ( synced !== next ) updates.push({ _id: page.id, ...flags });
+      }
+      else if ( now === (synced ?? LEGACY_HASHES[file]) ) {
+        updates.push({ _id: page.id, "text.content": content, ...flags });
+        changed++;
+      }
+    }
+    if ( updates.length ) await entry.updateEmbeddedDocuments("JournalEntryPage", updates);
+    if ( creates.length ) await entry.createEmbeddedDocuments("JournalEntryPage", creates);
+    changed += creates.length;
+    const files = pages.map(([, file]) => file);
+    if ( files.some(f => !known.includes(f)) ) await entry.setFlag(MODULE_ID, "files", files);
+  }
+  if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} pagine di diario aggiornate.`);
+}
+
 /**
  * Crea il diario di un blocco con le pagine HTML del modulo, oppure lo aggiorna se esiste già.
  * Aggiornare tiene l'id del diario (i link restano validi) ma sostituisce le pagine.
  * @param {string} name                               Nome del diario.
- * @param {Array<[string, string, string]>} pages     [nome della pagina, file in journal/, livello di proprietà].
+ * @param {Array<[string, string, string]>} [pages]   Come in JOURNALS, da cui si prendono se mancano.
  * @param {object} [options]
  * @param {string} [options.tables]                   File JSON di tabelle da importare prima delle pagine.
  */
-async function createJournal(name, pages, { tables } = {}) {
+async function createJournal(name, pages = JOURNALS[name].pages, { tables } = JOURNALS[name] ?? {}) {
   if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può creare il diario.");
   const existing = moduleJournal(name) ?? game.journal.getName(name);
   if ( existing ) {
@@ -1969,16 +2117,9 @@ async function createJournal(name, pages, { tables } = {}) {
   let data;
   try {
     if ( tables ) await importTables(tables);
-    data = await Promise.all(pages.map(async ([pageName, file, level], i) => {
-      const content = await (DYNAMIC_PAGES[file]?.render() ?? fetchText(`journal/${file}`));
-      return {
-        name: pageName,
-        type: "text",
-        sort: (i + 1) * CONST.SORT_INTEGER_DENSITY,
-        text: { content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML },
-        ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS[level] },
-        flags: { [MODULE_ID]: { file } }
-      };
+    data = await Promise.all(pages.map(async (def, i) => {
+      const content = await (DYNAMIC_PAGES[def[1]]?.render() ?? fetchText(`journal/${def[1]}`));
+      return pageData(def, content, (i + 1) * CONST.SORT_INTEGER_DENSITY);
     }));
   } catch(err) {
     console.error(err);
@@ -2643,6 +2784,106 @@ async function promptImportMapScenes() {
 }
 
 /* -------------------------------------------- */
+/*  Emerald Grotto: taratura                    */
+/* -------------------------------------------- */
+
+const GROTTO_SHARK = "ODc4ODU5NDdlNTBh";
+const GROTTO_IRVAN = "MWY1NDI5OGJlMTRm";
+const GROTTO_SCENE = "MGIxNjhiNDE3ZDc4"; // lo squalo sta anche nella galleria «Pagina dei token», da lasciare com'è
+
+/**
+ * Tara l'Emerald Grotto per quattro personaggi di 3° livello. Agisce sui token della scena: la scheda dello squalo
+ * resta quella del libro. Rilanciarla è innocuo.
+ * @param {object} [options]
+ * @param {number} [options.hp=75]              Punti ferita attuali dello squalo.
+ * @param {boolean} [options.benchIrvan=true]   Toglie Irvan dalla scena.
+ * @param {Scene} [scene]
+ */
+async function tuneGrotto({ hp = 75, benchIrvan = true } = {}, scene = canvas.scene) {
+  if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può tarare la grotta.");
+  const sharks = scene?.tokens.filter(t => t.actor && (t.actorId === GROTTO_SHARK)) ?? [];
+  if ( !sharks.length ) return ui.notifications.warn("In questa scena non c'è lo squalo lunare: apri «Emerald Grotto» o trascina qui il suo token.");
+  for ( const { actor } of sharks ) {
+    await actor.update({ "system.attributes.hp.value": hp });
+    const bite = actor.items.find(i => i.name === "Morso");
+    await bite?.update({
+      "system.damage.base.number": 2,
+      "system.description.value": bite.system.description.value.replace("22 (3d10 + 6)", "17 (2d10 + 6)")
+    });
+  }
+  const irvan = benchIrvan ? scene.tokens.filter(t => t.actorId === GROTTO_IRVAN).map(t => t.id) : [];
+  if ( irvan.length ) await scene.deleteEmbeddedDocuments("Token", irvan);
+  await whisperGM(`<h3>Emerald Grotto: taratura</h3><p>Squalo lunare: ${hp} punti ferita, morso 2d10 + 6.${irvan.length ? " Irvan è fuori dalla grotta." : ""}</p>`);
+}
+
+/** All'avvio tara la grotta una volta sola (flag tuned sul token): dopo, le scelte del GM restano. Uno squalo già ferito tiene i suoi PF. */
+async function autoTuneGrotto() {
+  const scene = game.scenes.get(GROTTO_SCENE);
+  const shark = scene?.tokens.find(t => t.actor && (t.actorId === GROTTO_SHARK));
+  if ( !shark || shark.getFlag(MODULE_ID, "tuned") ) return;
+  const { value, max } = shark.actor.system.attributes.hp;
+  await tuneGrotto({ hp: value < max ? value : 75 }, scene);
+  await shark.setFlag(MODULE_ID, "tuned", true);
+}
+
+/** Ritocchi per quattro personaggi, scena per scena: token da togliere e punti ferita di partenza (solo token non collegati alla scheda). */
+const SCENE_TUNING = {
+  // Betrayers' Rise: un teschio infuocato (R6), un drider (R8), Irvan (R16).
+  YjBjZjVkMTJmNGU4: { remove: ["MjExN2ZlNzFjYTQx", "YTBlZmU3MjNjMDRl", "MzYzYmYxZGExZDdi"] },
+  // Strade del Sigil District: il secondo assassino di «L'elefante nella stanza».
+  Y2I5YjQ3ZDZkNGNh: { remove: ["ZDNkMGZjMmZkOTg4"] },
+  // Strade del Suncut Bazaar: l'elefante di polvere di «Elefanti scatenati».
+  ZTViOTQyMDY0YjA3: { hp: { MDU0ZGFlYjIzZDUz: 69 } },
+  // Incontri a Cael Morrow: due bloodfin (M16), un serpentmaw (M10), lo sciame di sorrowfish (M13), Irvan. Qui molti token nascono visibili.
+  MGIxNDFkMjY1YWIw: { visible: true, remove: ["MGQ0ZGNkNDM1OTVk", "NDFiNzI0OTlkNTE5", "M2UwNzQxNzU3ZTQ1", "YTdiYWY1MDA5ZmY2", "NWNiZTk1MmY0OTdh"] },
+  // Il Netherdeep: N1, N7 (un guerriero della prima ondata, i quattro cavalieri della terza), N12, N14, N16, N22 (quattro cadaveri su otto), N23, le due copie di Irvan.
+  YjFlYzBmMjA5MDFj: { visible: true, remove: [
+    "ZmVmZTQyMWI0YjBl",
+    "YTk3OTYyYTgxODU5", "MWU3N2FmYTM4ZjM3", "MzYwMzJkMTg5MGUw", "NTYyZDY1YmFhOGVm", "YmNmNjViNDk5MGQ0",
+    "Zjk4ZDIyZTVlNmRj", "YjgzMTUzZDJlMDNl", "ZjcxYmE4YzE2NDA3", "YTE2YWEwNzViMzRh",
+    "MTdkZmQ3MGYxZmMz", "NDA0NjAyZDVlZDhj", "NmEzNmQ4N2FkZWEy", "NzU4YWM0NjNiYzU3",
+    "YjM3NDczYzI0Mjhk", "NDAxMDgyOGIyYjVi", "NjAwNTQyY2FlZGM3"
+  ] },
+  // Cuore della Disperazione: Irvan.
+  NTFkNjAxYzBmYzc3: { remove: ["M2U0MzRmMzlkNWQx"] }
+};
+
+/** All'avvio applica SCENE_TUNING una volta sola (flag tuned sulla scena); i token già rivelati restano come sono. Con visible si toccano anche quelli, se nella scena non ci sono personaggi. */
+async function autoTuneScenes() {
+  for ( const [id, { remove = [], hp = {}, visible = false }] of Object.entries(SCENE_TUNING) ) {
+    const scene = game.scenes.get(id);
+    if ( !scene || scene.getFlag(MODULE_ID, "tuned") ) continue;
+    const all = visible && !scene.tokens.some(t => t.actor?.hasPlayerOwner);
+    const untouched = scene.tokens.filter(t => all || t.hidden);
+    const extras = untouched.filter(t => remove.includes(t.id));
+    const weakened = untouched.filter(t => t.actor && (t.id in hp));
+    const notes = [
+      ...extras.map(t => `${esc(t.name)}: tolto dalla scena. Per rimetterlo, trascina di nuovo l'attore.`),
+      ...weakened.map(t => `${esc(t.name)}: parte da ${hp[t.id]} punti ferita.`)
+    ];
+    if ( extras.length ) await scene.deleteEmbeddedDocuments("Token", extras.map(t => t.id));
+    for ( const t of weakened ) await t.actor.update({ "system.attributes.hp.value": hp[t.id] });
+    if ( notes.length ) await whisperGM(`<h3>${esc(scene.name)}: taratura per quattro</h3><ul>${notes.map(n => `<li>${n}</li>`).join("")}</ul>`);
+    await scene.setFlag(MODULE_ID, "tuned", true);
+  }
+}
+
+async function promptTuneGrotto() {
+  if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può tarare la grotta.");
+  const data = await foundry.applications.api.DialogV2.input({
+    window: { title: "Emerald Grotto: taratura" },
+    content: `<div class="form-group"><label>Arrivo in E10</label><div class="form-fields"><select name="hp">
+        <option value="75">10 round o meno, oppure 16 o più (75 PF)</option>
+        <option value="126">Da 11 a 15 round, con i rivali (126 PF)</option>
+      </select></div></div>
+      <div class="form-group"><label>Togli Irvan</label>
+        <div class="form-fields"><input type="checkbox" name="benchIrvan" checked></div></div>`,
+    ok: { label: "Applica" }
+  });
+  if ( data ) return tuneGrotto({ hp: Number(data.hp), benchIrvan: !!data.benchIrvan });
+}
+
+/* -------------------------------------------- */
 /*  Installazione nel mondo                     */
 /* -------------------------------------------- */
 
@@ -2682,7 +2923,8 @@ const MACROS = [
   ["Mappe: importa un capitolo", "33-importa-mappe.js", "icons/tools/navigation/map-marked-green.webp"],
   ["Mappe: cambia variante", "34-cambia-variante.js", "icons/magic/time/day-night-sun-moon.webp"],
   ["Mappe: crea il diario homebrew", "35-crea-diario-homebrew.js", "icons/sundries/books/book-stack.webp"],
-  ["Mappe: crea i mostri homebrew", "36-mostri-homebrew.js", "icons/creatures/eyes/void-single-black-purple.webp"]
+  ["Mappe: crea i mostri homebrew", "36-mostri-homebrew.js", "icons/creatures/eyes/void-single-black-purple.webp"],
+  ["Emerald Grotto: taratura", "37-taratura-grotta.js", "icons/creatures/fish/fish-shark-swimming.webp"]
 ];
 
 /** Le uniche macro che i giocatori vedono: le altre sono del GM e i loro nomi anticipano la trama. */
@@ -2749,7 +2991,8 @@ Hooks.once("init", () => {
     RIVALS, CHOICES, memories, epilogues, getNetherState, apotheonMemory, promptApotheonMemory, checkMemoryOrder,
     memoryOrderReport, promptMemoryState, rivalsFinale, promptRivalsFinale, netherdeepEpilogue, promptNetherdeepEpilogue,
     activateEncounter, promptActivateEncounter, createCaelScene, lockScene, importMapScenes, promptImportMapScenes,
-    applyMapVariant, promptMapVariant, importHomebrewActors
+    applyMapVariant, promptMapVariant, importHomebrewActors, tuneGrotto, promptTuneGrotto,
+    syncJournals, autoTuneGrotto, autoTuneScenes
   };
 });
 
@@ -2762,6 +3005,14 @@ Hooks.once("ready", async () => {
   } catch(err) {
     console.error(err);
     ui.notifications.error("Remix Netherdeep: non riesco a creare le macro, vedi la console (F12).");
+  }
+  for ( const step of [syncJournals, autoTuneGrotto, autoTuneScenes] ) {
+    try {
+      await step();
+    } catch(err) {
+      console.error(err);
+      ui.notifications.error("Remix Netherdeep: aggiornamento automatico non riuscito, vedi la console (F12).");
+    }
   }
 });
 
