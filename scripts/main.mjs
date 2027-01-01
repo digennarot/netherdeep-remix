@@ -2035,7 +2035,8 @@ const pageData = ([name, file, level], content, sort) => ({
 /**
  * All'avvio porta nei diari già creati i testi nuovi del modulo e le pagine che mancano. Una pagina si aggiorna solo
  * se il suo testo è ancora quello scritto dal modulo (flag synced): quelle ritoccate a mano non si toccano, e una
- * pagina cancellata dal GM non torna (flag files del diario). Nome, permessi e ordine restano quelli del mondo.
+ * pagina cancellata dal GM non torna (flag files del diario). Le pagine che il modulo non usa più se ne vanno, se
+ * nessuno le ha ritoccate. Nome, permessi e ordine restano quelli del mondo.
  */
 async function syncJournals() {
   let changed = 0;
@@ -2075,9 +2076,14 @@ async function syncJournals() {
     if ( creates.length ) await entry.createEmbeddedDocuments("JournalEntryPage", creates);
     changed += creates.length;
     const files = pages.map(([, file]) => file);
-    if ( files.some(f => !known.includes(f)) ) await entry.setFlag(MODULE_ID, "files", files);
+    const retired = known.filter(f => !files.includes(f));
+    const leftovers = entry.pages.filter(p => retired.includes(p.getFlag(MODULE_ID, "file"))
+      && (textHash(p.text.content ?? "") === p.getFlag(MODULE_ID, "synced"))).map(p => p.id);
+    if ( leftovers.length ) await entry.deleteEmbeddedDocuments("JournalEntryPage", leftovers);
+    changed += leftovers.length;
+    if ( retired.length || files.some(f => !known.includes(f)) ) await entry.setFlag(MODULE_ID, "files", files);
   }
-  if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} pagine di diario aggiornate.`);
+  if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} pagine di diario aggiornate o tolte.`);
 }
 
 /**

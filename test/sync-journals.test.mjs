@@ -38,7 +38,8 @@ const entry = doc({ flags: { [ID]: { journal: "Remix: blocco 4" } }, pages: [
     if ( "text.content" in u ) p.text.content = clean(u["text.content"]);
     Object.assign(p.flags[ID], { file: u[`flags.${ID}.file`], synced: u[`flags.${ID}.synced`] });
   }
-}, async createEmbeddedDocuments(_, list) { writes++; this.pages.push(...list.map(fakePage)); } });
+}, async createEmbeddedDocuments(_, list) { writes++; this.pages.push(...list.map(fakePage)); },
+async deleteEmbeddedDocuments(_, ids) { writes++; for ( const id of ids ) this.pages.splice(this.pages.findIndex(p => p.id === id), 1); } });
 game.journal.push(entry);
 const text = file => entry.pages.find(p => p.flags[ID].file === file)?.text.content;
 
@@ -58,4 +59,19 @@ assert.equal(text("13-strada-per-bazzoxan.html"), "<p>Testo nuovo.</p>", "il tes
 assert.equal(text("14-visione-apotheon.html"), "<p>Ritoccata a mano.</p>", "le modifiche a mano restano");
 assert.match(text("16-quaderno-galsariad.html"), /Nota del DM/, "anche quelle fatte dopo");
 assert.equal(text("50-scheda-dm-capitolo-2.html"), undefined, "una pagina cancellata non torna");
+
+// Due pagine ritirate dal modulo (qui hanno preso il posto di due file veri): resta solo quella ritoccata, e per sempre.
+for ( const [from, to] of [["13-strada-per-bazzoxan.html", "98-ritirata.html"], ["15-indizi-verso-bazzoxan.html", "99-ritirata.html"]] ) {
+  entry.pages.find(p => p.flags[ID].file === from).flags[ID].file = to;
+  entry.flags[ID].files = [...entry.flags[ID].files, to];
+}
+entry.pages.push(page("97-del-gm.html", "<p>Mai elencata dal modulo.</p>"));
+entry.pages.find(p => p.flags[ID].file === "99-ritirata.html").text.content += "<p>Nota del DM.</p>";
+await syncJournals();
+assert.equal(text("98-ritirata.html"), undefined, "una pagina ritirata e intatta se ne va");
+assert.match(text("99-ritirata.html"), /Nota del DM/, "se è ritoccata a mano resta");
+assert.ok(text("97-del-gm.html"));
+writes = 0;
+await syncJournals();
+assert.equal(writes, 0, "dopo la pulizia non scrive più niente");
 console.log("ok");
