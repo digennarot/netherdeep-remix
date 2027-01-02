@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 3 senza Foundry: node test/chapter3.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter3 } = api;
@@ -55,4 +56,17 @@ assert.deepEqual(size(), before);
 ruins.tokens.length = 0;
 await prepareChapter3();
 assert.equal(ruins.tokens.length, 0);
+// La scheda linka PNG, oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+for ( const id of ["NjdkNzc2MDU1MmUx", "NjAyOTgzMjhkZDcz", "Yjk0OTVhZDU1NTJl", "ZjlkMTRmNjdmMWQ4", "ZWRhMGY2MDI5ZDUz"] ) {
+  journal.push(doc({ id, pages: [doc({ type: "text", text: { content: "<p>x</p>" } })] }));
+}
+// I modelli degli altri PNG: monaca, esploratore, delinquente, drow.
+for ( const id of ["OWE2OWE0ZWUxMTll", "ZDA3YzJlN2U4ZWU4", "MmQ5YTY4NWZhNjJj", "OWY3MGI3NDYxMjQz"] ) actors.push(actor(id));
+delete rise.flags[ID].chapter3;
+await prepareChapter3();
+const html = fs.readFileSync(new URL("../journal/51-scheda-dm-capitolo-3.html", import.meta.url), "utf8");
+const names = new Map([...actors, ...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));
+const links = [...html.matchAll(/(RemixCap3(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 40);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");
