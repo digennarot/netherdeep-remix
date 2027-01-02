@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 1 senza Foundry: node test/chapter1.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, doc, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter1 } = api;
@@ -43,4 +44,64 @@ assert.equal(playlists.length, 1);
 scene.tokens.length = 0;
 await prepareChapter1();
 assert.equal(scene.tokens.length, 0);
+
+// La scheda: entra nei pin del festival e nella guida una volta sola, e linka documenti che il modulo crea davvero.
+{
+  const page = (id, file) => doc({ id, uuid: `JournalEntry.B.JournalEntryPage.${id}`, name: id, flags: { [ID]: { file } } });
+  journal.push(doc({ id: "B", flags: { [ID]: { journal: "Remix: blocco 2" } },
+    pages: [page("teoria", "07-festival-del-merito.html"), page("scheda", "56-scheda-dm-capitolo-1.html")] }));
+  const guide = { name: "Capitolo 1", text: { content: "<h2>Prima il remix</h2><ol><li>A</li></ol><ol></ol>" }, async update(c) { this.text.content = c["text.content"]; } };
+  journal.push(doc({ id: "RemixGuidaDM0001", pages: [guide] }));
+  game.folders.push(doc({ id: "NWJjMDNmMzkwYzg5", name: "Capitolo 1" }));
+  for ( const id of ["ZDc0YjJhMDM5NDY5", "YTRjZTI0YWIzZWQy"] ) actors.push(doc({ id, name: id, type: "npc", items: [] }));
+  const source = fs.readFileSync(new URL("../scripts/main.mjs", import.meta.url), "utf8");
+  for ( const [, entry] of source.slice(source.indexOf("const CHAPTER1_ITEMS"), source.indexOf("const EMBER_AUDIO")).matchAll(/"(\w{16})"/g) ) {
+    if ( !journal.get(entry) ) journal.push(doc({ id: entry, pages: [{ type: "text", text: { content: "<p>Effetto.</p>" } }] }));
+  }
+  const fest = doc({ flags: { [ID]: { map: "cap1-ifolon" } }, notes: [doc({ pageId: "teoria" }), doc({ pageId: "altro" })],
+    async updateEmbeddedDocuments(_, l) { for ( const u of l ) this.notes.find(n => n.id === u._id).pageId = u.pageId; } });
+  scene.flags = {};
+  game.scenes = Object.assign([scene, old, fest], { get: id => ({ "5yP2U4UK5wegbdr5": scene, MGIxNjhiNDE3ZDc4: old })[id] });
+  for ( const all of [actors, items, playlists] ) for ( let i = all.length; i--; ) if ( all[i].flags[ID]?.chapter1 ) all.splice(i, 1);
+  await prepareChapter1();
+  assert.deepEqual(fest.notes.map(n => n.pageId), ["scheda", "altro"]);
+  assert.equal(guide.text.content.match(/scheda\]/g).length, 1);
+  scene.flags = {};
+  await prepareChapter1();
+  assert.equal(guide.text.content.match(/scheda\]/g).length, 1, "la guida non si riscrive due volte");
+
+  const html = fs.readFileSync(new URL("../journal/56-scheda-dm-capitolo-1.html", import.meta.url), "utf8");
+  const names = new Map([...actors, ...items, ...playlists[0].sounds].filter(d => d._id).map(d => [d._id, d.name]));
+  const links = [...html.matchAll(/(RemixCap1(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+  assert.ok(links.length > 30);
+  for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
+  assert.equal(playlists[0]._id, "RemixCap1Audio00");
+}
+
+// Token di partenza: taglia, rivali neutrali e volti si correggono una volta; quello che il GM rimette com'era resta.
+{
+  const ORC = "ZTE5ZWZhY2FlNjI1", AYO = "NGZiNjRhZmJjODcy";
+  globalThis.CONFIG = { DND5E: { actorSizes: { med: { token: 1 }, huge: { token: 3 } } } };
+  Actor.implementation.updateDocuments = async all => { for ( const { _id, ...u } of all ) {
+    const a = actors.get(_id);
+    for ( const [k, v] of Object.entries(u) ) k.split(".").reduce((o, p, i, path) => (i === path.length - 1 ? (o[p] = v) : (o[p] ??= {})), a);
+  } return all; };
+  const token = (disposition = -1, src = "t.webp") => ({ width: 1, height: 1, disposition, texture: { src } });
+  for ( const a of actors ) Object.assign(a, { system: { traits: { size: "med" } }, img: a.img ?? "prete.webp", prototypeToken: a.prototypeToken ?? token() });
+  actors.get(SHARK).system.traits.size = "huge";
+  actors.push(doc({ id: ORC, type: "npc", img: "orco.webp", system: { traits: {} }, prototypeToken: token(-1, "orco-token.webp") }),
+    doc({ id: AYO, type: "npc", img: "ayo.webp", system: { traits: {} }, prototypeToken: token() }),
+    doc({ id: "pg-grande", type: "character", system: { traits: { size: "huge" } }, prototypeToken: token(1) }));
+  const ushru = actors.find(a => a.flags[ID]?.chapter1 === "Anziano Ushru"), ixti = actors.find(a => a.flags[ID]?.chapter1 === "Madama Ixti");
+  const state = () => [actors.get(SHARK).prototypeToken.width, actors.get(AYO).prototypeToken.disposition, ushru.img, ushru.prototypeToken.texture.src, ixti.img];
+  await api.fixTokens();
+  assert.deepEqual(state(), [3, 0, "orco.webp", "orco-token.webp", "prete.webp"]);
+  assert.deepEqual([actors.get("pg-grande").prototypeToken.width, actors.get(ORC).prototypeToken.disposition], [1, -1], "personaggi e altri PNG non si toccano");
+  assert.deepEqual(ushru.flags[ID].tokenFixed, ["face"]);
+  actors.get(SHARK).prototypeToken.width = 1;
+  actors.get(AYO).prototypeToken.disposition = -1;
+  ushru.img = "prete.webp";
+  await api.fixTokens();
+  assert.deepEqual(state().slice(0, 3), [1, -1, "prete.webp"], "le scelte del GM restano");
+}
 console.log("ok");

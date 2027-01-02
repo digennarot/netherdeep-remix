@@ -2004,7 +2004,8 @@ const JOURNALS = {
     ["Il Festival del Merito: due strutture", "07-festival-del-merito.html", "NONE"],
     ["Eventi in più e indizi", "08-eventi-e-indizi-festival.html", "NONE"],
     ["Labirinto e indovinelli", "09-labirinto-e-indovinelli.html", "NONE"],
-    ["Dispensa: gli indovinelli di Colbu Kaz", "10-dispensa-indovinelli.html", "OBSERVER"]
+    ["Dispensa: gli indovinelli di Colbu Kaz", "10-dispensa-indovinelli.html", "OBSERVER"],
+    ["Scheda del DM: capitolo 1", "56-scheda-dm-capitolo-1.html", "NONE"]
   ] },
   "Remix: blocco 3": { pages: [
     ["La grande finale: perché due squadre?", "11-grande-finale-squadre.html", "NONE"],
@@ -2279,7 +2280,7 @@ function journalPlace(name) {
 /** Le pagine della guida: numeri dei file in journal/ (remix ed extra) e delle macro, nell'ordine in cui servono. */
 const GUIDE_PAGES = [
   { title: "Campagna: sempre a portata di mano", folder: INTRO, remix: [1, 2, 3, 4, 5], macros: [1, 2, 3, 29, 31, 32, 34] },
-  { folder: CHAPTERS[1], remix: [6, 7, 8, 9, 10, 11, 12, 49], macros: [6, 7, 37] },
+  { folder: CHAPTERS[1], remix: [56, 6, 7, 8, 9, 10, 11, 12, 49], macros: [6, 7, 37] },
   { folder: CHAPTERS[2], remix: [50, 13, 14, 15, 16], macros: [9] },
   { folder: CHAPTERS[3], remix: [51, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], extra: [44, 45, 46], macros: [11, 12, 13, 15, 17] },
   { folder: CHAPTERS[4], remix: [52, 32, 33, 34, 36, 37], extra: [48], macros: [21, 22] },
@@ -3239,14 +3240,17 @@ async function prepareGrottoMap(scene) {
   if ( tokens.some(t => t.actorId === GROTTO_SHARK) ) await tuneGrotto({ benchIrvan: false }, scene);
 }
 
-/** PNG del festival senza scheda propria: [nome, attore del libro da copiare]. */
+const ORC = "ZTE5ZWZhY2FlNjI1";
+const GOBLIN = "YTRjZTI0YWIzZWQy";
+
+/** PNG del festival senza scheda propria: [nome, attore del libro da copiare, attore che presta il volto se il popolo è un altro]. */
 const FESTIVAL_NPCS = [
-  ["Anziano Ushru", "ODVmNTllYzNlMjhm"],
-  ["Anziano Colbu Kaz", "ODVmNTllYzNlMjhm"],
-  ["Maryl Bronzefang", "ZDc0YjJhMDM5NDY5"],
-  ["Omo", "YTRjZTI0YWIzZWQy"],
+  ["Anziano Ushru", "ODVmNTllYzNlMjhm", ORC],
+  ["Anziano Colbu Kaz", "ODVmNTllYzNlMjhm", GOBLIN],
+  ["Maryl Bronzefang", "ZDc0YjJhMDM5NDY5", ORC],
+  ["Omo", GOBLIN],
   ["Madama Ixti", "YzNmMzdhZmM3NzZj"],
-  ["Grath", "YzNmMzdhZmM3NzZj"],
+  ["Grath", "YzNmMzdhZmM3NzZj", ORC],
   ["Brin Tallowmere", "YzNmMzdhZmM3NzZj"]
 ];
 
@@ -3297,6 +3301,9 @@ async function chapterFolder(chapter, type) {
   });
 }
 
+/** Id fissi dei documenti di un capitolo, dal loro posto nell'elenco: le schede del DM li linkano, quindi le voci nuove vanno in fondo. */
+const chapterId = (chapter, kind, n) => `RemixCap${chapter}${kind}${String(n).padStart(2, "0")}`;
+
 /**
  * Crea PNG, oggetti e playlist di un capitolo. Il flag chapterN sui documenti evita i doppioni se si riparte a metà.
  * @returns {Promise<boolean>}  Le tracce di Ember ci sono?
@@ -3305,31 +3312,48 @@ async function createChapterContent(chapter, { npcs = [], items = [], sounds }) 
   const key = `chapter${chapter}`;
   const made = name => d => d.getFlag(MODULE_ID, key) === name;
   const flags = name => ({ [MODULE_ID]: { [key]: name } });
-  npcs = npcs.filter(([name, id]) => game.actors.get(id) && !game.actors.some(made(name)));
+  npcs = npcs.map(([name, id], i) => [name, id, chapterId(chapter, "Actor", i + 1)]).filter(([name, id]) => game.actors.get(id) && !game.actors.some(made(name)));
   if ( npcs.length ) {
     const folder = (await chapterFolder(chapter, "Actor")).id;
-    await Actor.implementation.createDocuments(npcs.map(([name, id]) => {
+    await Actor.implementation.createDocuments(npcs.map(([name, id, newId]) => {
       const { _id, _stats, sort, ownership, ...data } = game.actors.get(id).toObject();
-      return { ...data, name, folder, flags: flags(name),
+      return { ...data, _id: newId, name, folder, flags: flags(name),
         prototypeToken: { ...data.prototypeToken, name, actorLink: true, disposition: 0 } };
-    }));
+    }), { keepId: true });
   }
 
-  items = items.filter(({ name, entry }) => (!entry || bookItemText(entry)) && !game.items.some(made(name)));
+  items = items.map((item, i) => ({ ...item, _id: chapterId(chapter, "Items", i + 1) })).filter(({ name, entry }) => (!entry || bookItemText(entry)) && !game.items.some(made(name)));
   if ( items.length ) {
     const folder = (await chapterFolder(chapter, "Item")).id;
     await Item.implementation.createDocuments(items.map(({ entry, system, ...data }) => ({
       ...data, folder, flags: flags(data.name),
       system: { ...system, source: { rules: "2014" }, ...(entry && { description: { value: bookItemText(entry) } }) }
-    })));
+    })), { keepId: true });
   }
 
   const audio = (await fetch(`${EMBER_AUDIO}/${sounds[0][1]}`, { method: "HEAD" })).ok;
   if ( audio && !game.playlists.some(made("playlist")) ) await Playlist.implementation.create({
-    name: `Cap${chapter}_REMIX`, mode: CONST.PLAYLIST_MODES.DISABLED, flags: flags("playlist"),
-    sounds: sounds.map(([name, file, volume]) => ({ name, path: `${EMBER_AUDIO}/${file}`, volume, repeat: true, fade: 1500 }))
-  });
+    _id: chapterId(chapter, "Audio", 0), name: `Cap${chapter}_REMIX`, mode: CONST.PLAYLIST_MODES.DISABLED, flags: flags("playlist"),
+    sounds: sounds.map(([name, file, volume], i) => ({ _id: chapterId(chapter, "Audio", i + 1), name, path: `${EMBER_AUDIO}/${file}`,
+      volume, repeat: true, fade: 1500 }))
+  }, { keepId: true });
   return audio;
+}
+
+/** La scheda del capitolo 1 nei pin «Remix» del festival e in cima alla sua pagina della guida, nata prima della scheda. */
+async function linkChapter1Sheet() {
+  const sheet = modulePage("56-scheda-dm-capitolo-1.html");
+  const theory = modulePage("07-festival-del-merito.html");
+  if ( !sheet || !theory ) return;
+  for ( const scene of game.scenes.filter(s => s.getFlag(MODULE_ID, MAP_FLAG)?.startsWith?.("cap1-") && !s.getFlag(MODULE_ID, "locked")) ) {
+    const pins = scene.notes.filter(n => n.pageId === theory.id).map(n => ({ _id: n.id, pageId: sheet.id }));
+    if ( pins.length ) await scene.updateEmbeddedDocuments("Note", pins);
+  }
+  const guide = game.journal.get(GUIDE_ID)?.pages.find(p => p.name === game.folders.get(CHAPTERS[1])?.name);
+  const html = guide?.text.content ?? "";
+  if ( html.includes("<ol>") && !html.includes(sheet.uuid) ) {
+    await guide.update({ "text.content": html.replace("<ol>", () => `<ol>\n<li>@UUID[${sheet.uuid}]{${sheet.name}}</li>`) });
+  }
 }
 
 /**
@@ -3348,6 +3372,7 @@ async function prepareChapter1() {
     if ( seen.length ) await old.updateEmbeddedDocuments("Token", seen);
   }
 
+  await linkChapter1Sheet();
   const audio = await createChapterContent(1, { npcs: FESTIVAL_NPCS, items: CHAPTER1_ITEMS, sounds: CHAPTER1_SOUNDS });
   await scene.setFlag(MODULE_ID, "chapter1", true);
   await whisperGM(`<h3>Capitolo 1 pronto</h3><p>La battle map dell'Emerald Grotto ha token nascosti e pin. PNG e oggetti sono nelle cartelle «Cap1_REMIX»${
@@ -4485,6 +4510,104 @@ async function prepareChapter7() {
 
 const PREPARE_CHAPTERS = [prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7];
 
+/** I cinque rivali in tutte le fasce. */
+const RIVAL_ACTORS = ["NGZiNjRhZmJjODcy", "YTI0ZDg1Y2NjMmJi", "Zjk0NDUzZTE2YTE4", "ZWVlZjUzZjc1MjVi", GROTTO_IRVAN,
+  ...Object.values(RIVALS_TIER2), "MzNlZGE2ZWNmNWM4", ...RIVALS_TIER3, "ODkwNmQxOWIxNjAw"];
+
+/**
+ * All'avvio corregge i token di partenza degli attori: la taglia dei PNG grandi rimasti 1×1, i rivali neutrali invece che
+ * ostili, il volto dei PNG del festival copiati da una scheda di un altro popolo. Ogni correzione si fa una volta sola per
+ * attore (flag tokenFixed): dopo, le scelte del GM restano. I token già nelle scene non si toccano.
+ */
+async function fixTokens() {
+  const todo = new Map();
+  const fix = (actor, kind, data) => {
+    if ( actor.getFlag(MODULE_ID, "tokenFixed")?.includes(kind) ) return;
+    const { kinds = [], ...changes } = todo.get(actor.id) ?? {};
+    todo.set(actor.id, { ...changes, ...data, kinds: [...kinds, kind] });
+  };
+  const { HOSTILE, NEUTRAL } = CONST.TOKEN_DISPOSITIONS;
+  for ( const actor of game.actors ) {
+    const side = CONFIG.DND5E.actorSizes[actor.system.traits?.size]?.token;
+    const { width, height } = actor.prototypeToken;
+    if ( (actor.type === "npc") && (side > 1) && (width === 1) && (height === 1) ) {
+      fix(actor, "size", { "prototypeToken.width": side, "prototypeToken.height": side });
+    }
+  }
+  for ( const actor of RIVAL_ACTORS.map(id => game.actors.get(id)) ) {
+    if ( actor?.prototypeToken.disposition === HOSTILE ) fix(actor, "disposition", { "prototypeToken.disposition": NEUTRAL });
+  }
+  for ( const [name, source, face] of FESTIVAL_NPCS ) {
+    const actor = game.actors.find(a => a.getFlag(MODULE_ID, "chapter1") === name);
+    const from = game.actors.get(face);
+    // Solo se ha ancora il volto della scheda da cui è stato copiato.
+    if ( actor && from && (actor.img === game.actors.get(source)?.img) ) {
+      fix(actor, "face", { img: from.img, "prototypeToken.texture.src": from.prototypeToken.texture.src });
+    }
+  }
+  if ( !todo.size ) return;
+  await Actor.implementation.updateDocuments([...todo].map(([_id, { kinds, ...changes }]) => ({
+    _id, ...changes, [`flags.${MODULE_ID}.tokenFixed`]: [...(game.actors.get(_id).getFlag(MODULE_ID, "tokenFixed") ?? []), ...kinds]
+  })));
+  ui.notifications.info(`Remix Netherdeep: token di partenza corretti per ${todo.size} PNG.`);
+}
+
+const NAMED_CREATURES = "ZGZiNmEzMjFmNzhh";
+const RIVALS_FOLDER = "ZmQyNzZjMzgzNzRh";
+const RIVAL_TIERS = ["YjJkZTk3MmY1MmEz", "Nzc3MjYzMmI0MmU5", "MDIxYzc3Y2JkODVl"];
+const AGATHE = "Mjc0ZjgzMDFiNzU1";
+
+/**
+ * All'avvio mette in ordine attori e oggetti, una volta sola: ogni PNG con nome nella cartella CapN_REMIX del capitolo in
+ * cui entra in scena, i rivali in una cartella in cima, il ruidium della macro nella cartella del modulo. Sposta solo ciò
+ * che è ancora dove l'hanno lasciato importazione e modulo; le schede generiche restano nel bestiario «Creature».
+ */
+async function organizeActors() {
+  const home = game.folders.find(f => (f.type === "Actor") && f.getFlag(MODULE_ID, "folder"));
+  if ( !home ) return;
+  // Le creature riviste nascono nella cartella del modulo: all'avvio vanno nel loro capitolo (i mostri del Netherdeep
+  // nel 6, gli Alyxian nel 7), una volta per attore.
+  const revised = game.actors.filter(a => (a.folder === home) && a.getFlag(MODULE_ID, HOMEBREW_FLAG) && !a.getFlag(MODULE_ID, "filed"));
+  if ( revised.length ) {
+    const updates = [];
+    for ( const a of revised ) updates.push({ _id: a.id, [`flags.${MODULE_ID}.filed`]: true,
+      folder: (await chapterFolder(a.getFlag(MODULE_ID, HOMEBREW_FLAG).startsWith("alyxian") ? 7 : 6, "Actor")).id });
+    await Actor.implementation.updateDocuments(updates);
+  }
+  if ( home.getFlag(MODULE_ID, "organized") ) return;
+  const named = game.folders.get(NAMED_CREATURES);
+  const sources = [named, game.folders.find(f => (f.type === "Actor") && (f.name === "PNG delle scene"))].filter(Boolean);
+
+  // Il capitolo di una scena si legge dalla mappa del modulo o dalla cartella «Capitolo N» del libro.
+  const first = new Map([[AGATHE, 1]]);   // la locandiera di J1 non ha token sulle mappe
+  for ( const scene of game.scenes ) {
+    const chapter = Number((scene.getFlag(MODULE_ID, MAP_FLAG) ?? scene.folder?.name)?.match?.(/^cap(?:itolo )?(\d)/i)?.[1]);
+    if ( chapter ) for ( const t of scene.tokens ) first.set(t.actorId, Math.min(chapter, first.get(t.actorId) ?? chapter));
+  }
+  const moves = [];
+  for ( const actor of game.actors.filter(a => sources.includes(a.folder) && first.has(a.id)) ) {
+    moves.push({ _id: actor.id, folder: (await chapterFolder(first.get(actor.id), "Actor")).id });
+  }
+  if ( moves.length ) await Actor.implementation.updateDocuments(moves);
+
+  const rivals = game.folders.get(RIVALS_FOLDER);
+  if ( named && (rivals?.folder === named) ) {
+    await rivals.update({ folder: null });
+    const tiers = RIVAL_TIERS.filter(id => game.folders.get(id)?.folder === named).map(_id => ({ _id, folder: RIVALS_FOLDER }));
+    if ( tiers.length ) await Folder.implementation.updateDocuments(tiers);
+  }
+  const empty = sources.filter(f => !game.actors.some(a => a.folder === f) && !game.folders.some(x => x.folder === f));
+  if ( empty.length ) await Folder.implementation.deleteDocuments(empty.map(f => f.id));
+
+  const loose = game.items.filter(i => i.getFlag(MODULE_ID, "ruidium") && !i.folder);
+  if ( loose.length ) {
+    const folder = (await moduleFolder("Item")).id;
+    await Item.implementation.updateDocuments(loose.map(i => ({ _id: i.id, folder })));
+  }
+  await home.setFlag(MODULE_ID, "organized", true);
+  ui.notifications.info("Remix Netherdeep: attori in ordine, ogni PNG con nome è nella cartella del capitolo in cui entra in scena.");
+}
+
 /* -------------------------------------------- */
 /*  Installazione nel mondo                     */
 /* -------------------------------------------- */
@@ -4605,7 +4728,7 @@ Hooks.once("init", () => {
     promptMemoryState, promptRivalsFinale, promptNetherdeepEpilogue, promptActivateEncounter, createCaelScene,
     lockScene, importMapScenes, promptImportMapScenes, promptMapVariant, importHomebrewActors, tuneGrotto,
     promptTuneGrotto, syncJournals, syncTables, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1,
-    prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
+    prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7, fixTokens, organizeActors
   };
 });
 
@@ -4622,7 +4745,7 @@ Hooks.once("ready", async () => {
   // Taratura e capitoli si fanno una volta sola e dipendono da quanti sono i personaggi: senza nessuno si aspetta.
   const party = partySize();
   if ( !party ) ui.notifications.info("Remix Netherdeep: assegna i personaggi ai giocatori e ricarica, poi preparo scene e capitoli.");
-  for ( const step of [syncJournals, syncTables, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS] : [])] ) {
+  for ( const step of [syncJournals, syncTables, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS, organizeActors] : []), fixTokens] ) {
     try {
       await step();
     } catch(err) {

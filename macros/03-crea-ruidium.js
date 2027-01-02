@@ -4,6 +4,7 @@ if ( !game.user.isGM ) return ui.notifications.warn("Solo il GM può creare l'og
 const item = await Item.implementation.create({
   name: "Ruidium",
   type: "loot",
+  folder: game.folders.find(f => (f.type === "Item") && f.getFlag("netherdeep-remix", "folder"))?.id,
   img: "icons/commodities/gems/gem-faceted-rough-red.webp",
   system: {
     type: { value: "material" },

@@ -32,7 +32,7 @@ export const folders = list([]), actors = list([]), items = list([]), playlists 
 Object.assign(globalThis, {
   game: { user: { isGM: true }, users: [], settings: { register() {} }, modules, folders, actors, items, playlists, journal },
   foundry: { utils: { escapeHTML: s => s } },
-  CONST: { PLAYLIST_MODES: { DISABLED: -1 }, REGION_VISIBILITY: { GAMEMASTER: 1 }, TOKEN_DISPOSITIONS: { HOSTILE: -1 } },
+  CONST: { PLAYLIST_MODES: { DISABLED: -1 }, REGION_VISIBILITY: { GAMEMASTER: 1 }, TOKEN_DISPOSITIONS: { HOSTILE: -1, NEUTRAL: 0 } },
   ui: { notifications: { info() {}, warn: m => assert.fail(m) } },
   fetch: async () => ({ ok: true }),
   ChatMessage: { implementation: { create: async () => {} } },
