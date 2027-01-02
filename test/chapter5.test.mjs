@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 5 senza Foundry: node test/chapter5.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, hooks, lists, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter5, importMapScenes } = api;
@@ -97,4 +98,15 @@ assert.equal(city.tokens.length, 0);
 city.flags[ID] = { map: "cap5-cael", locked: true };
 await prepareChapter5();
 assert.equal(city.tokens.length, 0, "scena bloccata: non si tocca");
+// La scheda linka PNG, oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+for ( const id of ["MGYyYmVjZGYxMDA5", "OGNhZDJhOTU1ZTYw", "OTIzZmVhMzlkMzZl", "ZmYzMzJkODc0NjZm", "MDYzN2U5ZjFlNzc1", "YmY1NTBmYjZkYWQ1", "OGI0ZjQ4NTM0OWM2",
+  "ZWRhMGY2MDI5ZDUz", "ZjM1NjAwMjk2NzE1", "MzA4NWE1ODFmZjI3", "ODIzOTkyN2FiNjhl"] ) journal.push(doc({ id, pages: [doc({ type: "text", text: { content: "<p>x</p>" } })] }));
+actors.push(actor("ZTc4ODVhZWY4MDM1"));  // Il modello di Edda: scholarly mastermind.
+city.flags[ID] = { map: "cap5-cael" };
+await prepareChapter5();
+const html = fs.readFileSync(new URL("../journal/53-scheda-dm-capitolo-5.html", import.meta.url), "utf8");
+const names = new Map([...actors, ...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));
+const links = [...html.matchAll(/(RemixCap5(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 40, `solo ${links.length} link a PNG, oggetti e tracce del capitolo`);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");
