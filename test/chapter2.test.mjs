@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 2 senza Foundry: node test/chapter2.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter2 } = api;
@@ -49,4 +50,16 @@ assert.deepEqual([count(station, VETERAN), count(roadside, BANDIT), yuyo.regions
 road.tokens.length = 0;
 await prepareChapter2();
 assert.equal(road.tokens.length, 0);
+
+// La scheda linka oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+for ( const id of ["MGJhOWU5NTBiMzcz", "NjMxNTJkYmQ3OWNj", "ODBlNjdiMzA5MzRk", "OGY1OTI1OGQ3YjE4"] ) {
+  journal.push(doc({ id, pages: [doc({ type: "text", text: { content: "<p>x</p>" } })] }));
+}
+delete station.flags[ID].chapter2;
+await prepareChapter2();
+const html = fs.readFileSync(new URL("../journal/50-scheda-dm-capitolo-2.html", import.meta.url), "utf8");
+const names = new Map([...items, ...playlists[0].sounds].map(d => [d._id, d.name]));
+const links = [...html.matchAll(/(RemixCap2(?:Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 15);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");

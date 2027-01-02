@@ -1,31 +1,262 @@
 <h2>Scheda del DM: il capitolo 2</h2>
-<p><strong>Obiettivo.</strong> I personaggi capiscono che la visione porta al Betrayers' Rise e attraversano lo Xhorhas fino a Bazzoxan, dove devono cercare gli studiosi di Ank'Harel. Taratura per tre o quattro personaggi di 4° livello (il libro li fa salire dopo la grotta) e quattro rivali. Salgono al 5° all'arrivo.</p>
+<p><strong>Obiettivo.</strong> I personaggi capiscono che la visione porta al Betrayers' Rise e attraversano lo Xhorhas fino a Bazzoxan, dove devono cercare gli studiosi di Ank'Harel.</p>
+<p><strong>Livelli.</strong> 4° per tutto il viaggio, 5° al cancello di Bazzoxan. Due sessioni: Jigow e la strada, poi la stazione e l'arrivo. Taratura per tre o quattro personaggi e quattro rivali di Fascia 1. Le voci con <strong>[P]</strong> sono proposte nostre: non vengono né dal libro né dal remix.</p>
+<p><strong>Barra rapida.</strong> @UUID[Scene.YmRiOTdmMGUzMDdl]{Xhorhas: mappa di viaggio} | @UUID[Scene.ma1aRo5jrKAQcTtY]{Stazione dell'Emerald Loop (battle map)} | Viaggio: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio01]{♪ Viaggio nelle lande} | Sosta: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio03]{♪ Falò} | Scontro: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio05]{♪ Scontro} | @UUID[Macro.tbebPwVYabPhGsqk]{Attiva incontro}</p>
+<p>Un clic su una traccia la avvia, un altro la ferma. Un clic su una macro la lancia. Le prove [[/skill skill=sur dc=14]] hanno accanto il pulsante per chiederle ai giocatori in chat.</p>
 
-<h3>Che cosa saltare del libro</h3>
+<h3>Che cosa cambia rispetto al libro</h3>
 <table>
 <thead><tr><th>Nel libro</th><th>Al tavolo</th></tr></thead>
 <tbody>
-<tr><td>Ushru racconta la sua visione</td><td>Non l'ha avuta. Apre con: «Ieri notte la voce dell'Occhio ha fatto tremare la spiaggia. Che cosa c'era, oltre la parete?»</td></tr>
+<tr><td>Ushru racconta la sua visione</td><td><strong>Sostituisci.</strong> Non l'ha avuta. Apre con: «Ieri notte la voce dell'Occhio ha fatto tremare la spiaggia. Che cosa c'era, oltre la parete?»</td></tr>
+<tr><td>Ushru manda a Bazzoxan perché lì «il ricordo della Calamità è più vivo»</td><td><strong>Sostituisci</strong> con un motivo: la visione nomina la Cisti, e gli indizi di Jigow dicono dov'è e con chi parlare.</td></tr>
 <tr><td>I rivali hanno sentito solo una voce soffocata</td><td>Hanno visto tutto anche loro. La mattina vogliono confrontare i dettagli.</td></tr>
-<tr><td>I rivali ostili rubano il Gioiello di notte</td><td>Meglio evitarlo (vedi «Gestire i rivali»). Se serve, il ladro è Galsariad.</td></tr>
+<tr><td>I rivali ostili rubano il Gioiello di notte</td><td><strong>Salta</strong>, se puoi: vedi @UUID[JournalEntry.VLbaVYjmpbaRKaK0.JournalEntryPage.mJMw0vMfrL4a5h2q]{Gestire i rivali}. Se serve, il ladro è Galsariad.</td></tr>
 <tr><td>I rivali ricevono la visione lungo la strada</td><td>L'hanno già avuta nella grotta.</td></tr>
-<tr><td>Incontri tirati a caso</td><td>Scaletta fissa, più sotto: due PNG della stazione dipendono da incontri che il dado può saltare.</td></tr>
+<tr><td>Irvan viaggia con i rivali</td><td>È partito prima, con una carovana: lo si ritrova alla stazione.</td></tr>
+<tr><td>Incontri tirati a caso su @UUID[RollTable.OTkzODVlZWQzMmM3]{Incontri nello Xhorhas}</td><td><strong>Sostituisci</strong> con l'orologio del viaggio, più sotto: due PNG della stazione dipendono da incontri che il dado può saltare.</td></tr>
+<tr><td>Tre fuochi fatui; vrock con tre quasit; dieci banditi</td><td><strong>Riduci:</strong> due fuochi fatui, il vrock da solo, sei banditi. Con tre personaggi ancora meno: i numeri sono nelle scene.</td></tr>
 </tbody>
 </table>
 
+<h3>Problemi e soluzioni rapide</h3>
+<table>
+<thead><tr><th>Problema</th><th>Soluzione</th></tr></thead>
+<tbody>
+<tr><td>Senza la visione, Ushru non ha motivo di bussare all'alba</td><td>Ha sentito l'annuncio dell'Occhio come tutta la costa, e vuole sapere che cosa c'era oltre la parete. Vedi @UUID[JournalEntry.xoAXW94BDpYXZpXD.JournalEntryPage.ruf6IsudlAKTjmDP]{Il grande annuncio}.</td></tr>
+<tr><td>Irvan la sera del festival è con i rivali, e al giorno 2 è già davanti al gruppo: nessuno dice perché</td><td><strong>[P]</strong> Ha saputo dai carovanieri che il suo clan è a caccia sulle lande ed è partito nella notte. Ayo, a colazione: «Irvan? Ha lasciato due righe: “Devo vedere i miei.”»</td></tr>
+<tr><td>Il diario del rigattiere, nel remix, descrive l'uomo incatenato ma non il Gioiello: non basta per capire che il Gioiello è dipinto nel Rise</td><td>Aggiungi tra le ultime pagine lo schizzo di un pendente d'oro, con la nota «visto su un muro».</td></tr>
+<tr><td>Nel libro i rivali con il Gioiello vanno a Rosohna a venderlo, ma qui hanno avuto la visione</td><td>Non lo vendono. Galsariad vuole gli archivi di Rosohna, Ayo un tempio di Avandra ad Asarius: le voci sui 1.000 mo sono solo voci.</td></tr>
+<tr><td>L'anello di Irvan è dietro una prova con CD 18, e da lì dipende la sua amicizia</td><td>Non è l'unica strada: lo rende amichevole anche chi gli porta la notizia dei morti del giorno 7.</td></tr>
+<tr><td>Spaventare un moorbounder richiede Intimidire con CD 21: al 4° livello è quasi impossibile</td><td><strong>[P]</strong> Fuoco, tuono o un'illusione danno vantaggio. Altrimenti è uno scontro, e il secondo moorbounder è già ferito.</td></tr>
+<tr><td>L'incanto dell'eroismo va a chi abbatte tutti i fuochi fatui, ma il secondo fugge appena muore il primo</td><td>Lo ottengono se fermano anche il secondo. <strong>[P]</strong> Oppure se danno sepoltura ai tre mercanti.</td></tr>
+<tr><td>Il vrock attacca chi tocca i cadaveri, e il gruppo non può saperlo</td><td>Fallo notare prima: l'uccello che gira in alto non scende finché nessuno tocca i morti.</td></tr>
+<tr><td>Dopo il cattivo presagio il libro fa tirare subito un altro incontro, con lo svantaggio addosso</td><td>L'incontro seguente è la pattuglia a riposo: nessuno scontro finché dura la maledizione.</td></tr>
+<tr><td>I rivali non possono essere a Rosohna e alla stazione negli stessi giorni</td><td>Scegli una strada sola nella tabella «Dove sono i rivali», prima della sessione.</td></tr>
+<tr><td>Qualcuno ruba o attacca briga alla stazione</td><td>Sei veterani e due capi bugbear: il colpevole finisce in catene a Bazzoxan, e la storia prosegue lo stesso.</td></tr>
+<tr><td>Non vogliono partire</td><td>L'Aurora Watch cerca scorte per una carovana diretta a Bazzoxan. <strong>[P]</strong> La proposta la fa Maryl, che rientra dalla licenza. Altre idee in @UUID[JournalEntry.NDA0OTgyZTg3MGQy]{Rifiutare la chiamata}.</td></tr>
+<tr><td>Il Gioiello ce l'hanno i rivali</td><td>La visione chiama anche i personaggi: la meta resta la stessa.</td></tr>
+<tr><td>Saltano la stazione</td><td>La pattuglia del giorno 11 porta gli indizi dei veterani.</td></tr>
+</tbody>
+</table>
+
+<h3>L'orologio del viaggio</h3>
+<p>Dodici tacche, una per giorno. A ritmo normale sono sei incontri, con la stazione la sera dell'ottavo giorno. Tra uno scontro e l'altro c'è quasi sempre un riposo lungo: per questo ogni incontro può essere duro.</p>
+<table>
+<thead><tr><th>Giorno</th><th>Che cosa succede</th><th>Scena</th><th>Tipo</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Colazione, indagine, partenza da Jigow</td><td>@UUID[Scene.hYtcutQqEGnutnKc]{J1 · Locanda Unbroken Tusk}</td><td>Indizi</td></tr>
+<tr><td>2</td><td>Un colpo di fortuna</td><td>@UUID[Scene.xzMiQlOv0j8kDqUB]{Lande · Ciglio della strada}</td><td>Indizio</td></tr>
+<tr><td>4</td><td>Scompiglio di moorbounder</td><td>@UUID[Scene.aYysdWPB1qPONc4z]{Lande · Altopiano}</td><td>Scontro</td></tr>
+<tr><td>5</td><td>Carro ribaltato</td><td>@UUID[Scene.Iv8aIYqJP6418XUp]{Lande · Carro ribaltato}</td><td>Scontro</td></tr>
+<tr><td>7</td><td>Carogna demoniaca</td><td>@UUID[Scene.z2BTwnxYtoFSylGa]{Lande · Strada lunga}</td><td>Scontro</td></tr>
+<tr><td>8, sera</td><td>Stazione carovaniera</td><td>@UUID[Scene.ma1aRo5jrKAQcTtY]{Stazione dell'Emerald Loop (battle map)}</td><td>Sosta</td></tr>
+<tr><td>10, notte</td><td>Cattivo presagio</td><td>@UUID[Scene.LQmf58BwRRi3QnlC]{Lande · Scogliera}</td><td>Maledizione</td></tr>
+<tr><td>11, sera</td><td>Pattuglia a riposo</td><td>@UUID[Scene.LQmf58BwRRi3QnlC]{Lande · Scogliera}</td><td>Indizi</td></tr>
+<tr><td>12</td><td>Il cancello di Bazzoxan</td><td>@UUID[Scene.JSl9NANNCuIs7Kgq]{B1 · Porta di Bazzoxan}</td><td>Arrivo</td></tr>
+</tbody>
+</table>
+<p><strong>Ritmo veloce.</strong> Nove giorni, stazione la sera del sesto: tieni colpo di fortuna, moorbounder e carogna, poi la pattuglia. <strong>Ritmo lento.</strong> Quindici giorni, stazione la sera del decimo: aggiungi due incontri di riserva, uno prima e uno dopo la stazione.</p>
+
+<h3>Scena per scena: Jigow, il mattino dopo</h3>
+
+<h4>Colazione con Ushru</h4>
+<p><strong>Scena.</strong> @UUID[Scene.hYtcutQqEGnutnKc]{J1 · Locanda Unbroken Tusk}. Nessuna musica: la città dorme ancora.</p>
+<blockquote><p>Tre colpi alla porta, all'alba. «Viaggiatori? Colazione, offro io.» Una pausa. «È la stanza giusta, vero?» Nella sala vuota dell'Unbroken Tusk l'anziano vi aspetta davanti a una teiera, e ha smesso di sorridere.</p></blockquote>
+<ul>
+<li><strong>Azione.</strong> @UUID[Actor.RemixCap1Actor01]{Anziano Ushru} chiede che cosa c'era oltre la parete. Non ha avuto visioni e non conosce il nome Alyxian: nessuno, tra i vivi, lo ricorda.</li>
+<li><strong>Indizio.</strong> Se gli mostrano il Gioiello riconosce una Vestigia della Divergenza, poi ammette di averlo già visto. «Non questo. Un disegno di questo.» Da ragazzo entrò nel Betrayers' Rise per scommessa: c'era un muro dipinto, una battaglia, un guerriero con quel gioiello al collo. Il racconto intero è in @UUID[JournalEntry.rRAeiB2JslUoXyNo.JournalEntryPage.r373stJ3s1zZjYNv]{Indizi verso Bazzoxan}.</li>
+<li><strong>Da nascondere.</strong> La pagina del libro sul Gioiello: nomina Alyxian e i tre dèi.</li>
+<li><strong>Se tacciono.</strong> Ushru sospira, alza le spalle e li saluta. Possono restare a Jigow quanto vogliono.</li>
+<li><strong>Porta a.</strong> Il Betrayers' Rise, sotto Bazzoxan.</li>
+</ul>
+
+<h4>I rivali, subito dopo</h4>
+<p><strong>Scena.</strong> Ancora la locanda. Decidi qui dove andranno: la tabella è in «Rivali e fazioni».</p>
+<ul>
+<li><strong>Azione.</strong> @UUID[Actor.NGZiNjRhZmJjODcy]{Ayo} non gira attorno alle cose: «L'avete visto anche voi?» Con [[/skill skill=ins dc=13]] si capisce che non nasconde niente: vuole solo far parte di qualcosa di grande.</li>
+<li><strong>Gli altri.</strong> @UUID[Actor.YTI0ZDg1Y2NjMmJi]{Dermot} è in pena per tutti. @UUID[Actor.Zjk0NDUzZTE2YTE4]{Galsariad} vuole ogni dettaglio magico. @UUID[Actor.ZWVlZjUzZjc1MjVi]{Maggie} ascolta e parla poco.</li>
+<li><strong>Chi manca.</strong> @UUID[Actor.MWY1NDI5OGJlMTRm]{Irvan}, partito nella notte.</li>
+<li><strong>Il principio di opposizione.</strong> Se i personaggi vogliono salvare Alyxian, Galsariad chiede chi lo ha incatenato e perché. Se ne diffidano, Maggie ricorda che ha chiesto aiuto piangendo.</li>
+</ul>
+
+<h4>L'indagine a Jigow</h4>
+<p>Serve solo se la visione non ha nominato Bazzoxan: la versione si sceglie in @UUID[JournalEntry.rRAeiB2JslUoXyNo.JournalEntryPage.YcpIc6PpHKyi5Rof]{La visione dell'Apotheon}. Una prova fallita non chiude la pista: vuol dire più tempo, una fonte migliore o un aiuto.</p>
+<table>
+<thead><tr><th>Dove</th><th>Tiro</th><th>Che cosa si scopre</th></tr></thead>
+<tbody>
+<tr><td>@UUID[Scene.T1LcPWi8mxe9lYys]{J8 · Tempio del Luxon}, il rotolo degli inni</td><td>Un'ora e [[/skill skill=inv dc=12]], oppure una mancia e due ore</td><td>Avandra benedisse un luogo «nel ventre della roccia dei Traditori, presso Bazzoxan»</td></tr>
+<tr><td>Chi ha studiato i demoni; Accolito o Sapiente</td><td>[[/skill skill=rel dc=15]]</td><td>I testi abissali chiamano «cisti» un luogo benedetto da Avandra dentro un tempio dei Traditori: il Betrayers' Rise</td></tr>
+<tr><td>@UUID[Actor.RemixCap1Actor07]{Brin Tallowmere}, pellegrina di Avandra</td><td>Basta chiedere</td><td>Un santuario «perduto nella pancia del male», a est. L'Aurora Watch di Bazzoxan ne custodisce l'ingresso</td></tr>
+<tr><td>Rigattiere del Jumble</td><td>[[/skill skill=prc dc=13]] frugando, o chiedere «cose sul Betrayers' Rise»</td><td>Il diario di un esploratore: un uomo dal mantello rosso «incatenato dove l'acqua è nera», e lo schizzo di un pendente d'oro</td></tr>
+<tr><td>Mercante arrivato da est</td><td>Chiedere chi conosce le Vestigia</td><td>Prolix, archeologo di Ank'Harel, è a Bazzoxan per una ricerca sul campo</td></tr>
+<tr><td>Druidi di Jigow</td><td>[[/skill skill=arc dc=15]], oppure chiedere a loro</td><td>Cristalli rossi uguali spuntano attorno a Bazzoxan, e chi li maneggia troppo cambia</td></tr>
+<tr><td>Un vecchio canto dei Wetwalks</td><td>Nessuno</td><td>«Tre preghiere: una nel lago, una nella cisti, una nel cuore che affonda»</td></tr>
+</tbody>
+</table>
+<p>Se nel capitolo 1 lo squalo è morto, i druidi parlano solo dopo delle scuse: resta la prova di Arcano.</p>
+
+<h4>Il furto, solo se lo vuoi</h4>
+<p>Prima leggi «Rubare il Gioiello?» in @UUID[JournalEntry.VLbaVYjmpbaRKaK0.JournalEntryPage.mJMw0vMfrL4a5h2q]{Gestire i rivali}: un furto così presto di solito chiude la storia dei rivali. Le regole sono in @UUID[JournalEntry.Y2MxOGI0ODMyZWM5]{Dopo il festival}.</p>
+<ul>
+<li><strong>Chi.</strong> @UUID[Actor.Zjk0NDUzZTE2YTE4]{Galsariad}, con mantello nero e maschera. Gli altri aspettano alle Black Islands.</li>
+<li><strong>Accorgersene.</strong> Percezione passiva sotto 15: il ladro sparisce con il Gioiello. Da 15 a 18: lo vedono uscire dalla finestra, con il Gioiello. Da 19: lo vedono mentre fruga, e con [[/skill skill=ste dc=15]] lo sorprendono.</li>
+<li><strong>Inseguirlo.</strong> Riconoscerlo: [[/skill skill=prc dc=15]]. Raggiungerlo: [[/check ability=dex dc=15]], poi una prova di lottare. Chi perde tempo a vestirsi lo perde.</li>
+<li><strong>Interrogarlo.</strong> [[/skill skill=per dc=18]] oppure [[/skill skill=itm dc=15]]. Legato, si libera con [[/skill skill=slt dc=15]], CD 20 se ha le manette: un tentativo all'ora.</li>
+<li><strong>Se riesce.</strong> I rivali vanno a Rosohna e arrivano a Bazzoxan più tardi.</li>
+</ul>
+
+<h4>La partenza</h4>
+<p><strong>Da mostrare.</strong> @UUID[Scene.YmRiOTdmMGUzMDdl]{Xhorhas: mappa di viaggio} e @UUID[JournalEntry.OGFmNWY3MzcxNjg1.JournalEntryPage.ZO66Ky8BMr5CQt26]{la mappa dello Xhorhas}. Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio01]{♪ Viaggio nelle lande}.</p>
+<ul>
+<li><strong>La strada.</strong> L'Emerald Loop verso sud, poi l'Hallowed Path verso est. Dodici giorni a ritmo normale.</li>
+<li><strong>Provviste.</strong> Dodici razioni costano 6 mo a testa; alla stazione se ne trovano altre.</li>
+<li><strong>Da nascondere.</strong> Che la stazione è a due terzi del viaggio: lascia che contino i giorni.</li>
+</ul>
+
+<h3>Scena per scena: la strada</h3>
+
+<h4>Giorno 2 · Un colpo di fortuna</h4>
+<p><strong>Scena.</strong> @UUID[Scene.xzMiQlOv0j8kDqUB]{Lande · Ciglio della strada}, variante «Giorno». I banditi nascosti nella scena servono per un incontro di riserva: non rivelarli.</p>
+<blockquote><p>Poco fuori dalla strada l'erba è schiacciata come dopo una mandria. In mezzo giace una bestia alata grande come un carro, irta di frecce spezzate. È morta, eppure le ombre che la avvolgono si muovono ancora.</p></blockquote>
+<ul>
+<li><strong>Tiri.</strong> [[/skill skill=med|inv dc=16]]: oltre alle frecce, una grande ustione sul ventre. Fuoco, o luce. [[/skill skill=sur dc=18]]: qualcuno è strisciato via fino a una quercia secca.</li>
+<li><strong>Bottino.</strong> Ai piedi della quercia, @UUID[Item.RemixCap2Items05]{Anello di Irvan}: 250 mo.</li>
+<li><strong>Che cosa è successo.</strong> Il gloomstalker l'ha ucciso la carovana con cui viaggia @UUID[Actor.MWY1NDI5OGJlMTRm]{Irvan}. Lui è scappato ferito, e se ne vergogna.</li>
+<li><strong>Porta a.</strong> La stazione: chi gli rende l'anello lo ha amico.</li>
+</ul>
+
+<h4>Giorno 4 · Scompiglio di moorbounder</h4>
+<p><strong>Scena.</strong> @UUID[Scene.aYysdWPB1qPONc4z]{Lande · Altopiano}. Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio05]{♪ Scontro}. Per rivelare i token e tirare l'iniziativa: @UUID[Macro.tbebPwVYabPhGsqk]{Attiva incontro}.</p>
+<blockquote><p>Un urlo, lontano. Sull'altopiano una bestia dal pelo chiaro scalcia e si impenna, e un tiefling le sta aggrappato al collo con tutte e due le braccia. Altre due, più grosse e irsute, le girano attorno senza fretta.</p></blockquote>
+<ul>
+<li><strong>Quattro personaggi.</strong> Due @UUID[Actor.N2FhY2I4MDA5NzJm]{moorbounder irsuti}. Il secondo ha 26 punti ferita e fugge appena è ferito. Justice aiuta dalla sella.</li>
+<li><strong>Tre personaggi.</strong> Uno attacca il gruppo. L'altro, con 26 punti ferita, insegue Justice e si unisce allo scontro dal terzo round.</li>
+<li><strong>Tiri.</strong> Spaventarne uno costa un'azione: [[/skill skill=itm dc=21]]. Justice resiste un minuto, poi cade.</li>
+<li><strong>PNG.</strong> @UUID[Actor.hHrvv7I39knY8gjC]{Justice}, esploratore di una carovana, e @UUID[Actor.EuxDGP3WNBjy4xhg]{Rice Pudding}, la sua cavalcatura. Non si unisce al gruppo: promette una ricompensa alla stazione.</li>
+<li><strong>Porta a.</strong> La stazione, dove Justice regala gli occhiali della notte.</li>
+</ul>
+
+<h4>Giorno 5 · Carro ribaltato</h4>
+<p><strong>Scena.</strong> @UUID[Scene.Iv8aIYqJP6418XUp]{Lande · Carro ribaltato}. Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio05]{♪ Scontro} quando si accendono le luci.</p>
+<blockquote><p>Un carro coperto giace su un fianco nel fosso, con i finimenti strappati. Sotto il telone spuntano tre paia di stivali. Del bue nessuna traccia.</p></blockquote>
+<ul>
+<li><strong>Scontro.</strong> Due @UUID[Actor.M2ZiZjVlMTA0YWM5]{fuochi fatui} invisibili attaccano chi guarda dentro il carro. Ucciso il primo, l'altro fugge al suo turno.</li>
+<li><strong>Pericolo.</strong> Assorbire vita uccide chi è a 0 punti ferita e fallisce [[/save ability=con dc=10]]. Fallo capire prima dello scontro.</li>
+<li><strong>Tiri.</strong> [[/skill skill=inv dc=15]] trova la cassetta di ferro. La chiave è al collo dell'orco; senza chiave, [[/tool tool=thief ability=dex dc=15]].</li>
+<li><strong>Bottino.</strong> [[/award 50gp]] e @UUID[Item.RemixCap2Items04]{Pozione di forza del gigante delle colline}.</li>
+</ul>
+
+<h4>Giorno 7 · Carogna demoniaca</h4>
+<p><strong>Scena.</strong> @UUID[Scene.z2BTwnxYtoFSylGa]{Lande · Strada lunga}. Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio05]{♪ Scontro}.</p>
+<blockquote><p>Prima arriva l'odore. Poi la sagoma: un demone grande come una casa, irto di lance, che si scioglie in una pozza nera. Attorno, due dozzine di guerrieri in armature di pelle e i loro cavalli. In alto, qualcosa gira in tondo.</p></blockquote>
+<ul>
+<li><strong>Quattro personaggi.</strong> Un @UUID[Actor.NmE3MWMzYjEwZWE1]{vrock} con 52 punti ferita, senza evocazione.</li>
+<li><strong>Tre personaggi.</strong> 40 punti ferita, senza Stridio stordente né evocazione. Fugge a 15.</li>
+<li><strong>Quando attacca.</strong> Vola a 90 metri e scende solo se qualcuno tocca un cadavere. I quasit del libro non ci sono.</li>
+<li><strong>Tiri.</strong> [[/skill skill=sur dc=14]]: le orme di un cavallo sfuggito alla strage, verso la stazione. Dieci minuti e [[/skill skill=inv dc=13]]: un pugnale piantato nella pelle del demone.</li>
+<li><strong>Bottino.</strong> @UUID[Item.RemixCap2Items01]{Pugnale +1 di Kierchaly Wastewalker}: il nome è inciso sulla lama.</li>
+<li><strong>Indizio.</strong> I morti sono del clan di Irvan. Portargli la notizia vale quanto rendergli l'anello.</li>
+<li><strong>Porta a.</strong> La stazione: Tyvak e Moghra, i figli di Kierchaly.</li>
+</ul>
+
+<h3>Scena per scena: la stazione carovaniera</h3>
+
+<h4>L1 · L'arrivo</h4>
+<p><strong>Scena.</strong> @UUID[Scene.ma1aRo5jrKAQcTtY]{Stazione dell'Emerald Loop (battle map)}, variante «Notte». Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio02]{♪ Bosco della stazione}, poi @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio03]{♪ Falò}. Nella scena si vede chi c'è di sicuro; rivali, Irvan, Justice e Rice Pudding sono nascosti: rivela quelli che servono.</p>
+<blockquote><p>Dalla landa si alza un bosco di querce altissime. Il sentiero è segnato da solchi di ruote vecchi di generazioni, e un cartello porta il bastone da pastore della Madre Selvaggia. Oltre gli alberi, musica, fumo di legna e una tartaruga grande come una collina.</p></blockquote>
+<ul>
+<li><strong>Tiri.</strong> [[/skill skill=his dc=13]]: una sosta sicura da più di 150 anni, dove i cacciatori delle lande vendono le prede. [[/skill skill=rel dc=13]]: il bosco lo seminò un treant, e lo custodiscono due driadi che puniscono chi prende più legna del dovuto.</li>
+<li><strong>Merci.</strong> Pozioni di guarigione a 50 mo, kit da guaritore a 5 mo, razioni, corde, tende, frecce. L'elenco è in @UUID[JournalEntry.NmFmZmVlOGQzYjg1]{Stazione carovaniera dell'Emerald Loop}.</li>
+<li><strong>Guardie.</strong> Sei @UUID[Actor.MDJkZGMyZjc2MGU5]{veterani dell'Aurora Watch} a riposo e due @UUID[Actor.NDY2NWRlOTM2YWM3]{capi bugbear} ai carri.</li>
+</ul>
+
+<h4>L2 · Big Yuyo</h4>
+<p><strong>Scena.</strong> @UUID[Scene.c6WNi3URuviCD8dM]{L2 · Big Yuyo}. Un token che sale sulla scala L2a passa da solo dalla radura al dorso, e viceversa.</p>
+<ul>
+<li><strong>La famiglia.</strong> @UUID[Actor.uVNnMiZjgBPaUWEt]{Papà Drazagorr}, ex Aurora Watch, ama la disciplina. @UUID[Actor.YjMxZWNhNmEyOWZi]{Babbo Kelbadurn}, tranquillo, animo d'artista. Gothby ha cinque anni e non parla con gli sconosciuti. Chespa ne ha tre e ferma chiunque: «Alt! Chi va là?»</li>
+<li><strong>Indizio.</strong> @UUID[Actor.SiibJCuGYx5kobIr]{Zia Jaller} ha studiato un cristallo rosso. I suoi appunti: «Cristallo rosso, da un soldato di Bazzoxan. In infusione non si scioglie. Il tè diventa caldo da solo e sogna. Buttato il tè. Tenuta la tazza.»</li>
+<li><strong>Da nascondere.</strong> In L2f c'è un baule con 100 mo: i risparmi di famiglia.</li>
+</ul>
+
+<h4>L3 e L4 · Il recinto e l'accampamento</h4>
+<ul>
+<li><strong>L3.</strong> [[/skill skill=itm dc=15]] fa imbizzarrire i buoi: nel trambusto si può frugare in un posto senza essere visti.</li>
+<li><strong>L4, rivali indifferenti.</strong> Sono accampati qui: mostra @UUID[JournalEntry.YTgyMzUzMTY0OGE4.JournalEntryPage.Yj7JI7Mesg38wNVM]{l'illustrazione dell'accampamento}. Scambiano un'informazione alla pari. @UUID[Actor.ZWVlZjUzZjc1MjVi]{Maggie} propone una partita a Dragonchess: [[/check ability=int]] contro [[/gmroll 1d20+2]]{Maggie}. Mentre gioca: «Chi combatte lealmente non vince i combattimenti.»</li>
+<li><strong>L4, rivali altrove.</strong> Sposta qui i veterani.</li>
+<li><strong>Di nascosto.</strong> Di notte è di guardia @UUID[Actor.Zjk0NDUzZTE2YTE4]{Galsariad}: [[/skill skill=ste dc=16]] per entrare nel campo. Se non è ostile, chiarisce a bassa voce; altrimenti sveglia tutti.</li>
+</ul>
+
+<h4>L5 · Il falò</h4>
+<p><strong>Traccia.</strong> @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio03]{♪ Falò}.</p>
+<table>
+<thead><tr><th>Chi</th><th>Tratto</th><th>A che cosa serve</th></tr></thead>
+<tbody>
+<tr><td>@UUID[Actor.NWO4pm9pstiGJbsK]{Gaeya Iliera}, cuoca drow</td><td>Ospitale</td><td>Chi mangia il suo kor'rundl si sveglia con [[/heal 1d10 temp]], per 24 ore</td></tr>
+<tr><td>@UUID[Actor.AotqXly7qgZ6AeTO]{Tyvak} e @UUID[Actor.vfWw1RNtwukSBD9O]{Moghra}, figli di Kierchaly</td><td>In lutto</td><td>Scambiano il pugnale del padre con @UUID[Item.RemixCap2Items02]{Ascia da battaglia +1 di Tyvak}</td></tr>
+<tr><td>@UUID[Actor.MWY1NDI5OGJlMTRm]{Irvan}</td><td>Si vergogna</td><td>È con il clan, che evita di chiamare famiglia. Amichevole con chi gli rende l'anello o gli porta la notizia</td></tr>
+<tr><td>@UUID[Actor.hHrvv7I39knY8gjC]{Justice}</td><td>Riconoscente</td><td>Regala @UUID[Item.RemixCap2Items03]{Occhiali della notte}, se l'hanno salvato</td></tr>
+<tr><td>@UUID[Actor.FAWUbthItuY9gEBj]{Lanata} e @UUID[Actor.HuJHOFsx50TwRggC]{Robur}, le Acorn Sisters</td><td>Severe</td><td>Un dono fatto con rispetto vale un incanto della vitalità al risveglio</td></tr>
+<tr><td>Un veterano dalle dita arrossate</td><td>Spiccio</td><td>Ha raccolto un cristallo rosso al cancello di Bazzoxan</td></tr>
+<tr><td>Un altro veterano</td><td>Cupo</td><td>Riconosce il Gioiello: «L'ho visto su un muro, là sotto.»</td></tr>
+<tr><td>I carovanieri</td><td>Chiacchieroni</td><td>A Bazzoxan ci sono studiosi di Ank'Harel, venuti per il Rise</td></tr>
+</tbody>
+</table>
+<p><strong>Irvan, il dubbioso.</strong> Era fuori dalla grotta e non ha avuto la visione: «Io non ho visto niente. Siete sicuri che non vi stia usando?» Da qui può tornare con i rivali, se ne hai bisogno.</p>
+
+<h3>Scena per scena: verso il cancello</h3>
+
+<h4>Giorno 10 · Cattivo presagio</h4>
+<p><strong>Scena.</strong> @UUID[Scene.LQmf58BwRRi3QnlC]{Lande · Scogliera}, variante «Notte: cattivo presagio». Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio04]{♪ Cattivo presagio}. Ora siete nei Barbed Fields: mostra @UUID[JournalEntry.NGFiYzc0MjBlNDA0.JournalEntryPage.gvsZDmNWRI6nh9Ps]{l'illustrazione dei Barbed Fields}.</p>
+<blockquote><p>Chi fa la guardia la vede per primo. La luna piccola, stanotte una falce sottile, si accende di rosso e in un respiro è piena. Un istante dopo siete tutti svegli, con il cuore in gola.</p></blockquote>
+<ul>
+<li><strong>Effetto.</strong> Per 24 ore tutti hanno svantaggio alle prove di caratteristica e ai tiri salvezza. Una magia che rimuove le maledizioni lo toglie a un personaggio.</li>
+<li><strong>Indizio.</strong> Ruidus, la luna dei tristi destini: la stessa degli indovinelli di Colbu Kaz.</li>
+<li><strong>Da nascondere.</strong> I token della pattuglia, già nella scena.</li>
+</ul>
+
+<h4>Giorno 11 · Pattuglia a riposo</h4>
+<p><strong>Scena.</strong> La stessa, a sera. Con @UUID[Macro.YXGs9GrUG7DBt3MC]{Mappe: cambia variante} scegli «Notte: accampamento», poi rivela i token. Traccia: @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio03]{♪ Falò}.</p>
+<ul>
+<li><strong>Chi.</strong> Sei @UUID[Actor.MDJkZGMyZjc2MGU5]{veterani dell'Aurora Watch} di buon umore e un @UUID[Actor.ZDA3YzJlN2U4ZWU4]{esploratore} drow che fa da cuoco. Chi fa un riposo lungo con loro si sveglia con [[/heal 1d10 temp]].</li>
+<li><strong>Indizi.</strong> Hanno visto la stessa luna rossa: quando è piena, a Bazzoxan si raddoppia la guardia. E si lamentano di «tre sapientoni di Marquet che vogliono entrare nel Rise».</li>
+<li><strong>Porta a.</strong> Il cancello: domani garantiscono loro.</li>
+</ul>
+
+<h4>Giorno 12 · Il cancello di Bazzoxan</h4>
+<p><strong>Scena.</strong> @UUID[Scene.JSl9NANNCuIs7Kgq]{B1 · Porta di Bazzoxan}. Il testo del libro è in @UUID[JournalEntry.OTg2NjcxNjg1Y2Y0]{Arrivo a Bazzoxan}.</p>
+<blockquote><p>Dalle montagne color ruggine salgono guglie di pietra nera. Sotto, un cancello enorme chiude una città di torri di ferro e case cadenti. Dalle mura, una voce: «Identificatevi!»</p></blockquote>
+<ul>
+<li><strong>Con la pattuglia.</strong> «Amici della Dinastia!» Il cancello si apre.</li>
+<li><strong>Da soli.</strong> «Siete mercenari? Ci farebbero comodo le vostre armi.» Chi è interessato viene portato dal Caposquadra.</li>
+<li><strong>Livello.</strong> Salgono al 5°.</li>
+<li><strong>Porta a.</strong> La «Scheda del DM: capitolo 3».</li>
+</ul>
+
+<h4>Di riserva</h4>
+<ul>
+<li><strong>Predoni della strada.</strong> In @UUID[Scene.xzMiQlOv0j8kDqUB]{Lande · Ciglio della strada}. @UUID[Actor.YWViZGY4OGY3Nzhi]{Six-Knives} e sei @UUID[Actor.OTFjNjg1NzdjZTYx]{banditi}, quattro con tre personaggi. Con Percezione passiva 15 si vede arrivare la polvere. Vogliono 25 mo a testa di «tassa»; chi scende sotto metà dei punti ferita fugge.</li>
+<li><strong>Uno spettacolo per gli occhi.</strong> Un @UUID[Actor.OWJmNWY2NjY2OGJh]{gloomstalker} con 60 punti ferita, già ferito dai @UUID[Actor.ZWI3MjkyYzU5YmJk]{mammut}, e due @UUID[Actor.OTU2NTU1NjZlNTEw]{scheletri} in tutto. Lo Stridio paralizza entro 18 metri: [[/save ability=con dc=13]]. Con tre personaggi saltalo.</li>
+<li><strong>Pattuglia in battaglia.</strong> Sei veterani reggono un @UUID[Actor.YjRmMDI0OWRkMDNj]{hezrou}: i personaggi danno una mano, non lo affrontano da soli. Ricompensa [[/award 50gp]] e una buona parola con il Caposquadra.</li>
+<li><strong>Pattuglia perduta.</strong> In @UUID[Scene.AOuvuQJBm6Nyfupr]{Lande · Burrone (notte)}. Un @UUID[Actor.ZjFkY2I2MzFlMDkw]{demone ombra} e un @UUID[Actor.OWNiMTJlMDcwZjM2]{quasit} invece di due e due; con tre personaggi solo il demone.</li>
+</ul>
+
 <h3>I nodi</h3>
 <table>
-<thead><tr><th>Nodo</th><th>Indizio</th><th>Porta a</th></tr></thead>
+<thead><tr><th>Nodo</th><th>Indizio</th><th>Porta a</th><th>Stato</th></tr></thead>
 <tbody>
-<tr><td>Unbroken Tusk, colazione</td><td>Ushru vide il Gioiello dipinto nel Betrayers' Rise</td><td>Bazzoxan</td></tr>
-<tr><td>Tempio del Luxon (J8)</td><td>L'inno: Avandra benedisse un luogo «presso Bazzoxan»</td><td>Cisti, Bazzoxan</td></tr>
-<tr><td>Rigattiere del Jumble</td><td>Il diario: l'uomo dal mantello rosso «incatenato dove l'acqua è nera», con lo schizzo di un pendente d'oro</td><td>Betrayers' Rise</td></tr>
-<tr><td>Brin Tallowmere</td><td>L'Aurora Watch di Bazzoxan custodisce l'ingresso del santuario</td><td>Cisti, Bazzoxan</td></tr>
-<tr><td>Mercante da est</td><td>Prolix, studioso di Ank'Harel, è a Bazzoxan</td><td>Studiosi</td></tr>
-<tr><td>Druidi di Jigow</td><td>Cristalli rossi uguali spuntano attorno a Bazzoxan</td><td>Ruidium, Bazzoxan</td></tr>
-<tr><td>Strada</td><td>L'anello di Irvan; l'invito di Justice; le orme del cavallo verso la stazione</td><td>Stazione carovaniera</td></tr>
-<tr><td>Stazione carovaniera</td><td>I veterani e i carovanieri parlano degli studiosi; Zia Jaller ha appunti sui cristalli rossi</td><td>Studiosi, ruidium, cancello di Bazzoxan</td></tr>
-<tr><td>Pattuglia del giorno 11</td><td>Si lamenta di «tre sapientoni di Marquet che vogliono entrare nel Rise»</td><td>Studiosi, cancello di Bazzoxan</td></tr>
+<tr><td>Unbroken Tusk, colazione</td><td>Ushru vide il Gioiello dipinto nel Betrayers' Rise</td><td>Bazzoxan</td><td>☐</td></tr>
+<tr><td>Tempio del Luxon (J8)</td><td>L'inno: un luogo benedetto «presso Bazzoxan»</td><td>Cisti, Bazzoxan</td><td>☐</td></tr>
+<tr><td>Rigattiere del Jumble</td><td>Il diario: l'uomo incatenato e lo schizzo del pendente</td><td>Betrayers' Rise</td><td>☐</td></tr>
+<tr><td>Brin Tallowmere</td><td>L'Aurora Watch di Bazzoxan custodisce l'ingresso del santuario</td><td>Cisti, Bazzoxan</td><td>☐</td></tr>
+<tr><td>Mercante da est</td><td>Prolix, studioso di Ank'Harel, è a Bazzoxan</td><td>Studiosi</td><td>☐</td></tr>
+<tr><td>Druidi di Jigow</td><td>Cristalli rossi attorno a Bazzoxan</td><td>@UUID[JournalEntry.VLbaVYjmpbaRKaK0.JournalEntryPage.3wfA0A98b9xndt51]{Ruidium: le modifiche del remix}</td><td>☐</td></tr>
+<tr><td>Giorno 2</td><td>L'anello di Irvan</td><td>Stazione</td><td>☐</td></tr>
+<tr><td>Giorno 4</td><td>L'invito di Justice</td><td>Stazione</td><td>☐</td></tr>
+<tr><td>Giorno 7</td><td>Le orme del cavallo; il pugnale di Kierchaly</td><td>Stazione, clan Wastewalker</td><td>☐</td></tr>
+<tr><td>Stazione carovaniera</td><td>Veterani, carovanieri, appunti di Zia Jaller</td><td>Studiosi, ruidium, cancello</td><td>☐</td></tr>
+<tr><td>Giorno 10</td><td>Ruidus piena e rossa</td><td>@UUID[JournalEntry.VLbaVYjmpbaRKaK0.JournalEntryPage.W6Bs8gGWjjaRheKW]{Lista delle rivelazioni}</td><td>☐</td></tr>
+<tr><td>Giorno 11</td><td>I «tre sapientoni di Marquet»</td><td>Studiosi, cancello</td><td>☐</td></tr>
 </tbody>
 </table>
 
@@ -34,78 +265,74 @@
 <thead><tr><th>Conclusione</th><th>Indizi</th><th>Esito</th></tr></thead>
 <tbody>
 <tr><td>La Cisti è nel Betrayers' Rise</td><td>Inno del Luxon, testi demoniaci, Brin</td><td>Coperta</td></tr>
-<tr><td>Il Gioiello è raffigurato nel Rise</td><td>Ushru, schizzo nel diario del rigattiere, un veterano della stazione: «L'ho visto su un muro, là sotto.»</td><td>Coperta</td></tr>
-<tr><td>A Bazzoxan c'è ruidium</td><td>Druidi o prova di Arcano, un veterano della stazione con le dita arrossate da un cristallo raccolto al cancello, appunti di Zia Jaller</td><td>Coperta</td></tr>
+<tr><td>Il Gioiello è raffigurato nel Rise</td><td>Ushru, schizzo nel diario del rigattiere, il veterano della stazione</td><td>Coperta</td></tr>
+<tr><td>A Bazzoxan c'è ruidium</td><td>Druidi o prova di Arcano, il veterano dalle dita arrossate, appunti di Zia Jaller</td><td>Coperta</td></tr>
 <tr><td>A Bazzoxan bisogna parlare con gli studiosi</td><td>Mercante, carovanieri della stazione, pattuglia del giorno 11</td><td>Coperta</td></tr>
+<tr><td>Bisogna andare a Bazzoxan</td><td>Le prime due conclusioni, Maryl nel capitolo 1, la visione nella versione esplicita</td><td>Coperta: era rimasta aperta nel capitolo 1</td></tr>
 </tbody>
 </table>
-<p><strong>Appunti di Zia Jaller.</strong> «Cristallo rosso, da un soldato di Bazzoxan. In infusione non si scioglie. Il tè diventa caldo da solo e sogna. Buttato il tè. Tenuta la tazza.» Il <strong>quaderno di Galsariad</strong> si trova solo dal capitolo 3: qui non vale come indizio.</p>
+<p>@UUID[JournalEntry.rRAeiB2JslUoXyNo.JournalEntryPage.VETAAFdZtxPhmucQ]{Il quaderno di Galsariad} si trova solo dal capitolo 3: qui non vale come indizio.</p>
 
-<h3>La strada: scaletta a ritmo normale</h3>
-<p>Dodici giorni, sei incontri, stazione la sera dell'ottavo giorno. C'è quasi sempre un riposo lungo tra uno scontro e l'altro: per questo ogni incontro può essere duro.</p>
-<table>
-<thead><tr><th>Giorno</th><th>Incontro</th><th>Scena</th><th>Quattro personaggi</th><th>Tre personaggi</th></tr></thead>
-<tbody>
-<tr><td>2</td><td>Un colpo di fortuna</td><td>Lande · Ciglio della strada (Giorno)</td><td colspan="2">Nessuno scontro. L'anello è di Irvan: la sua carovana ha ucciso il gloomstalker, lui è scappato e se ne vergogna.</td></tr>
-<tr><td>4</td><td>Scompiglio di moorbounder</td><td>Lande · Altopiano</td><td>2 moorbounder irsuti. Il secondo ha 26 punti ferita e fugge appena è ferito. Justice aiuta dalla sella.</td><td>Uno attacca il gruppo. L'altro, con 26 punti ferita, insegue Justice e si unisce allo scontro dal terzo round.</td></tr>
-<tr><td>5</td><td>Carro ribaltato</td><td>Lande · Carro ribaltato</td><td colspan="2"><strong>2 fuochi fatui</strong>. Ucciso il primo, l'altro fugge. Assorbire vita può uccidere chi è a 0 punti ferita: fai capire il rischio prima.</td></tr>
-<tr><td>7</td><td>Carogna demoniaca</td><td>Lande · Strada lunga</td><td><strong>Solo il vrock, con 52 punti ferita</strong>, e niente evocazione.</td><td><strong>Vrock con 40 punti ferita</strong>, senza Stridio stordente né evocazione. Fugge a 15.</td></tr>
-<tr><td>8</td><td>Stazione carovaniera</td><td>Stazione dell'Emerald Loop (Notte)</td><td colspan="2">Nessuno scontro</td></tr>
-<tr><td>10</td><td>Cattivo presagio</td><td>Lande · Scogliera (Notte: cattivo presagio)</td><td colspan="2">Svantaggio a prove e tiri salvezza per 24 ore. L'incontro seguente è la pattuglia, non uno scontro.</td></tr>
-<tr><td>11</td><td>Pattuglia a riposo</td><td>Lande · Scogliera (Notte: accampamento)</td><td colspan="2">Hanno visto la stessa luna rossa: quando è piena, dicono, a Bazzoxan si raddoppia la guardia. Al cancello garantiscono per il gruppo: «Amici della Dinastia!»</td></tr>
-</tbody>
-</table>
-<p>I token degli scontri sono già nelle scene, nascosti. Il modulo conta i personaggi assegnati ai giocatori quando li prepara. Il vrock attacca chi tocca i cadaveri: fallo notare prima. I morti della carogna demoniaca sono del clan di Irvan: portargli la notizia vale quanto restituirgli l'anello.</p>
-<h4>Di riserva</h4>
-<ul>
-<li><strong>Predoni della strada.</strong> In «Lande · Ciglio della strada». Six-Knives e <strong>6 banditi</strong> invece di 10; <strong>4</strong> con tre personaggi. Chi scende sotto metà punti ferita fugge.</li>
-<li><strong>Uno spettacolo per gli occhi.</strong> Gloomstalker con <strong>60 punti ferita</strong>, già ferito dai mammut, e 2 scheletri in tutto. Lo stridio paralizza: CD 13 su Costituzione, entro 18 metri. Con tre personaggi saltalo.</li>
-<li><strong>Pattuglia in battaglia.</strong> Sei veterani reggono l'hezrou: i personaggi danno una mano, non lo affrontano da soli.</li>
-<li><strong>Pattuglia perduta.</strong> In «Lande · Burrone». <strong>1 demone ombra e 1 quasit</strong> invece di due e due; con tre personaggi solo il demone.</li>
-</ul>
-<p>A ritmo veloce (9 giorni) tieni i giorni 2, 4 e 7, poi la pattuglia. A ritmo lento (15 giorni) aggiungi due incontri di riserva.</p>
-
-<h3>Dove sono i rivali</h3>
-<p>Usano ancora le statistiche di Fascia 1. Scegli una strada sola: non possono stare a Rosohna e alla stazione negli stessi giorni.</p>
+<h3>Rivali e fazioni</h3>
+<p>I rivali usano ancora le statistiche di Fascia 1. Scegli una riga sola.</p>
 <table>
 <thead><tr><th>Atteggiamento</th><th>Dove sono</th><th>Come si comportano</th></tr></thead>
 <tbody>
 <tr><td>Amichevole</td><td>In viaggio con il gruppo, al massimo fino alla stazione</td><td>Poi si separano per seguire un'altra pista. Negli scontri occupano un nemico fuori scena.</td></tr>
 <tr><td>Indifferente</td><td>Accampati in L4</td><td>Scambiano un'informazione alla pari. Maggie propone una partita a Dragonchess.</td></tr>
-<tr><td>Ostile</td><td>A Rosohna; in L4 c'è una pattuglia</td><td>Arrivano a Bazzoxan più tardi. Il quaderno di Galsariad si trova nel capitolo 3. Se invece non sono mai passati da Rosohna, la prima pagina diventa una lettera a un archivista della città.</td></tr>
+<tr><td>Ostile</td><td>A Rosohna; in L4 c'è la pattuglia</td><td>Arrivano a Bazzoxan più tardi. Se non sono mai passati da Rosohna, la prima pagina del quaderno di Galsariad diventa una lettera a un archivista della città.</td></tr>
 </tbody>
 </table>
-<p><strong>Irvan</strong> è al falò (L5) con Tyvak e Moghra, del suo stesso clan, che lui evita di chiamare parenti. Chi gli restituisce l'anello lo rende amichevole. Era fuori dalla grotta e non ha avuto la visione, perciò è il dubbioso: «Io non ho visto niente. Siete sicuri che non vi stia usando?» Da qui può tornare con i rivali, se ne hai bisogno.</p>
-<p><strong>Il principio di opposizione.</strong> Se i personaggi vogliono salvare Alyxian, Galsariad chiede chi lo ha incatenato e perché. Se ne diffidano, Maggie ricorda che ha chiesto aiuto piangendo.</p>
-
-<h3>La stazione carovaniera</h3>
 <table>
-<thead><tr><th>Chi</th><th>Ruolo</th><th>Tratto</th><th>A che cosa serve</th></tr></thead>
+<thead><tr><th>Rivale</th><th>Che cosa vuole adesso</th><th>Che cosa propone</th></tr></thead>
 <tbody>
-<tr><td>Gaeya Iliera</td><td>Cuoca drow</td><td>Ospitale</td><td>Chi mangia ottiene 1d10 punti ferita temporanei al risveglio</td></tr>
-<tr><td>Tyvak e Moghra</td><td>Superstiti del clan Wastewalker</td><td>In lutto</td><td>Scambiano il pugnale +1 del padre con un'ascia da battaglia +1</td></tr>
-<tr><td>Justice</td><td>Esploratore tiefling</td><td>Riconoscente</td><td>Regala gli occhiali della notte, se l'hanno salvato</td></tr>
-<tr><td>Lanata e Robur</td><td>Driadi custodi</td><td>Severe</td><td>Un dono rispettoso vale un incanto della vitalità</td></tr>
-<tr><td>Zia Jaller</td><td>Druida hobgoblin</td><td>Eccentrica</td><td>Ha studiato un cristallo rosso (vedi i suoi appunti)</td></tr>
-<tr><td>Chespa</td><td>Bambina goblin</td><td>Precoce</td><td>«Alt! Chi va là?»</td></tr>
+<tr><td>@UUID[Actor.NGZiNjRhZmJjODcy]{Ayo}</td><td>Una grande impresa, e la sua parte</td><td>Viaggiare insieme. Se ci si separa: un tempio di Avandra ad Asarius, per capire la Cisti</td></tr>
+<tr><td>@UUID[Actor.YTI0ZDg1Y2NjMmJi]{Dermot}</td><td>Che nessuno si faccia male</td><td>Chiede a tutti come stanno, dopo la visione</td></tr>
+<tr><td>@UUID[Actor.Zjk0NDUzZTE2YTE4]{Galsariad}</td><td>Sapere chi ha incatenato Alyxian, e perché</td><td>Gli archivi di Rosohna</td></tr>
+<tr><td>@UUID[Actor.MWY1NDI5OGJlMTRm]{Irvan}</td><td>Rivedere il clan; capire quanto vale il Gioiello</td><td>Niente: è già partito</td></tr>
+<tr><td>@UUID[Actor.ZWVlZjUzZjc1MjVi]{Maggie}</td><td>Un avversario che sappia di tattica</td><td>Una partita a Dragonchess</td></tr>
 </tbody>
 </table>
-<p>Ladri e piantagrane affrontano sei veterani dell'Aurora Watch e due capi bugbear: finiscono in catene a Bazzoxan, e la storia prosegue lo stesso.</p>
-
-<h3>Se si bloccano</h3>
+<p>Se hai preparato più piste di quelle che i personaggi hanno seguito, dai ai rivali una di quelle ignorate: quando i due gruppi si ritrovano hanno qualcosa da scambiarsi.</p>
+<table>
+<thead><tr><th>Fazione</th><th>Che cosa vuole</th><th>Che cosa fa se la provocano</th></tr></thead>
+<tbody>
+<tr><td>Aurora Watch</td><td>Strade sicure, e braccia per Bazzoxan</td><td>Catene fino a Bazzoxan. Chi l'ha aiutata entra in città senza domande</td></tr>
+<tr><td>Le Acorn Sisters</td><td>Che si bruci solo legna morta</td><td>Puniscono duramente: decidi tu come</td></tr>
+<tr><td>Clan Wastewalker</td><td>Riavere il pugnale di Kierchaly</td><td>Tyvak e Moghra sono due berserker</td></tr>
+<tr><td>Road Raiders</td><td>25 mo a testa</td><td>Fuggono, e tornano più avanti con un altro capo</td></tr>
+</tbody>
+</table>
+<p><strong>Da segnare a fine capitolo.</strong> Servono nel capitolo 3.</p>
 <ul>
-<li><strong>Non vogliono partire.</strong> L'Aurora Watch cerca scorte per una carovana diretta a Bazzoxan.</li>
-<li><strong>Il Gioiello ce l'hanno i rivali.</strong> La visione chiama anche i personaggi: la meta resta la stessa.</li>
-<li><strong>Saltano la stazione.</strong> La pattuglia del giorno 11 porta gli indizi dei veterani.</li>
+<li>☐ Chi porta il Gioiello.</li>
+<li>☐ L'atteggiamento di ogni rivale, e dove sono andati.</li>
+<li>☐ Irvan: anello reso, notizia portata, o niente.</li>
+<li>☐ Justice salvato; pugnale reso a Tyvak.</li>
+<li>☐ La pattuglia garantisce al cancello.</li>
+<li>☐ Che cosa sanno già di studiosi, ruidium e murale.</li>
+</ul>
+<p>Le fazioni di Ank'Harel qui sono solo un nome: i loro orologi entrano in gioco dal capitolo 4.</p>
+
+<h3>Foundry: cartelle e pin</h3>
+<ul>
+<li>PNG, oggetti e playlist sono nelle cartelle «Cap2_REMIX», creati dal modulo all'avvio. La musica richiede i file di Ember.</li>
+<li>I token sono già nelle scene: i nemici sono nascosti. Il modulo conta i personaggi assegnati ai giocatori quando li prepara.</li>
+<li>Il pin «Remix» di ogni mappa apre questa scheda; gli altri pin aprono le pagine del libro.</li>
+<li>Scogliera, carro, ciglio della strada, stazione e Big Yuyo hanno più varianti: si cambiano con @UUID[Macro.YXGs9GrUG7DBt3MC]{Mappe: cambia variante}.</li>
+<li>Per la stazione usa la battle map. @UUID[Scene.ZTg0Y2QxYzdiMzNj]{Stazione carovaniera dell'Emerald Loop}, la mappa del libro, resta di riserva: il modulo ha sistemato anche quella.</li>
+<li>@UUID[Scene.ylBWwlAwgXQYj2GR]{Ruins of Sorrow} appartiene a Bazzoxan: il modulo la sposta nella cartella del capitolo 3. Vedi @UUID[JournalEntry.CtbVm5iGwCqieJqs.JournalEntryPage.xPsnhRX9tRIX10Wp]{Ruins of Sorrow}.</li>
 </ul>
 
 <h3>Prima della sessione</h3>
 <ul>
-<li>☐ Personaggi al 4° livello.</li>
-<li>☐ Scelta la versione della visione: con «Solo la Cisti» prepara un'indagine a Jigow, con quella esplicita si parte subito.</li>
-<li>☐ Deciso dove sono i rivali.</li>
-<li>☐ Nella «Stazione dell'Emerald Loop (battle map)» rivela i token nascosti che servono: i rivali in L4, Irvan al falò, Justice e Rice Pudding se sono sopravvissuti. Con i rivali altrove, in L4 sposta la pattuglia.</li>
-<li>☐ Dopo il giorno 10, cambia la Scogliera in «Notte: accampamento» con la macro «Mappe: cambia variante».</li>
-<li>☐ Oggetti e musica sono nelle cartelle «Cap2_REMIX».</li>
-<li>☐ «Ruins of Sorrow» è nella cartella del capitolo 2, ma si gioca a Bazzoxan ed è pensata per il 5° livello.</li>
+<li>☐ <strong>Livello.</strong> Personaggi al 4°.</li>
+<li>☐ <strong>Visione.</strong> Ricorda la versione scelta in @UUID[JournalEntry.rRAeiB2JslUoXyNo.JournalEntryPage.YcpIc6PpHKyi5Rof]{La visione dell'Apotheon}: con «Solo la Cisti» prepara l'indagine a Jigow, con quella esplicita si parte subito.</li>
+<li>☐ <strong>Rivali.</strong> Deciso dove sono, e chi ha il Gioiello.</li>
+<li>☐ <strong>Scena.</strong> Attiva @UUID[Scene.hYtcutQqEGnutnKc]{J1 · Locanda Unbroken Tusk}; tieni pronta @UUID[Scene.YmRiOTdmMGUzMDdl]{Xhorhas: mappa di viaggio}.</li>
+<li>☐ <strong>Permessi.</strong> @UUID[JournalEntry.rRAeiB2JslUoXyNo.JournalEntryPage.VETAAFdZtxPhmucQ]{Il quaderno di Galsariad} e questa scheda non sono visibili ai giocatori.</li>
+<li>☐ <strong>Token.</strong> In @UUID[Scene.ma1aRo5jrKAQcTtY]{Stazione dell'Emerald Loop (battle map)} rivela quelli che servono: i rivali in L4, Irvan al falò, Justice e Rice Pudding se sono sopravvissuti.</li>
+<li>☐ <strong>Punti ferita.</strong> Vrock a 52, o 40 con tre personaggi; secondo moorbounder a 26.</li>
+<li>☐ <strong>Variante.</strong> Dopo il giorno 10 cambia la Scogliera in «Notte: accampamento».</li>
+<li>☐ <strong>Audio.</strong> Prova @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio01]{♪ Viaggio nelle lande} e @UUID[Playlist.RemixCap2Audio00.PlaylistSound.RemixCap2Audio05]{♪ Scontro} con un giocatore collegato.</li>
 </ul>
