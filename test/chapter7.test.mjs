@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 7 senza Foundry: node test/chapter7.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter7 } = api;
@@ -55,4 +56,10 @@ for ( const outcome of ["killed", "unleashed", "redeemed"] ) {
   await api.promptNetherdeepEpilogue();
   assert.match(chat, /<strong>Sentinels of Memory:<\/strong> [^<]{40,}<\/p>/, outcome);
 }
+// La scheda linka oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+const html = fs.readFileSync(new URL("../journal/55-scheda-dm-capitolo-7.html", import.meta.url), "utf8");
+const names = new Map([...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));
+const links = [...html.matchAll(/(RemixCap7(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 25, `solo ${links.length} link a oggetti e tracce del capitolo`);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");

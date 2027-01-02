@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 6 senza Foundry: node test/chapter6.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter6 } = api;
@@ -10,6 +11,9 @@ for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", h
 const book = doc({ flags: { [ID]: { journal: true } } });
 book.pages = [doc({ id: "scheda", parent: book, name: "Scheda", flags: { [ID]: { file: "54-scheda-dm-capitolo-6.html" } } })];
 journal.push(book);
+// Le pagine del libro da cui il modulo copia il testo dei Frammenti, della lancia e delle pozioni.
+for ( const id of ["MzNhNGM1ZjEzYzEz", "YjhlN2MzZDk0MzA3", "NjY2NTRjZTBlYjY1", "NWM0YWY3NjhjYTll", "ZjhiZWI0Y2ZmYzE3", "YzFhZWFhMTc1ODA1", "MzNkODFmNDgzMGMz",
+  "NzYzMzQ5ODM5ZWUz", "YzdmMjEwN2FmMWE0", "YTEwYzI0ODU4MWY3", "MWU1YjcxN2Y4NmNl", "MzA4NWE1ODFmZjI3"] ) journal.push(doc({ id, pages: [doc({ type: "text", text: { content: "<p>x</p>" } })] }));
 
 const wall = (c, door = 0) => doc({ c, door, levels: ["L0"] });
 const tile = (name, hidden = false) => doc({ hidden, texture: { src: `maps/${name}.webp` } });
@@ -61,4 +65,10 @@ assert.equal(home.regions[0].shapes[0].x, 0, "una regione già spostata dal GM r
 nether.tokens.length = 0;
 await prepareChapter6();
 assert.equal(nether.tokens.length, 0);
+// La scheda linka PNG, oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+const html = fs.readFileSync(new URL("../journal/54-scheda-dm-capitolo-6.html", import.meta.url), "utf8");
+const names = new Map([...actors, ...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));
+const links = [...html.matchAll(/(RemixCap6(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 40, `solo ${links.length} link a PNG, oggetti e tracce del capitolo`);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");
