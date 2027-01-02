@@ -1,5 +1,6 @@
 // Self-check della preparazione del capitolo 4 senza Foundry: node test/chapter4.test.mjs
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
 const { prepareChapter4 } = api;
@@ -61,4 +62,16 @@ assert.deepEqual(size(), before);
 run.tokens.length = 0;
 await prepareChapter4();
 assert.equal(run.tokens.length, 0);
+// La scheda linka PNG, oggetti e tracce che il modulo crea davvero, con lo stesso nome.
+for ( const id of ["MDZmOTQ1MjU0NDA0", "ODBhZWIxNDQ3MmU3", "OGExOTBmNzU3Njcz", "NDJmNDdjNWI1ZWE3", "YzA4NTA5MDFmMjQw", "ZWYyMWM3OTI1N2Q2", "ZWRjZDZhMmE5OTEx",
+  "NDM4ZWU2NTUwNjc0", "ZWUzNmRlN2NlMDg4"] ) journal.push(doc({ id, pages: [doc({ type: "text", text: { content: "<p>x</p>" } })] }));
+// I modelli degli altri PNG: mago, nobile, archeologi, veterano, occult initiate.
+for ( const id of ["ZjYwOTJlNGIzZGIy", "ZWYyNzBmNDFhNTQ0", "ODQ4ZTk4ZTdlMDBj", "NTRiOGIwODIyMzlj", "OGJiNWRlYzdkZGIw"] ) actors.push(actor(id));
+delete bazaar.flags[ID].chapter4;
+await prepareChapter4();
+const html = fs.readFileSync(new URL("../journal/52-scheda-dm-capitolo-4.html", import.meta.url), "utf8");
+const names = new Map([...actors, ...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));
+const links = [...html.matchAll(/(RemixCap4(?:Actor|Items|Audio)(?!00)\d\d)\]\{(?:♪ )?([^}]+)\}/g)];
+assert.ok(links.length > 40, `solo ${links.length} link a PNG, oggetti e tracce del capitolo`);
+for ( const [, id, label] of links ) assert.ok(names.get(id)?.startsWith(label), `${id}: ${label} / ${names.get(id)}`);
 console.log("ok");
