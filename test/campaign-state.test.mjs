@@ -20,8 +20,9 @@ Object.assign(globalThis, {
   game: { user: { isGM: true }, users: [], actors: new Map(), journal: [], tables: new Map(), modules,
     settings: { register() {}, get: (_, k) => store[k], set: async (_, k, v) => { store[k] = structuredClone(v); } } },
   foundry: { utils: { escapeHTML: s => s, isEmpty: o => !Object.keys(o).length, deepClone: structuredClone,
-    objectsEqual: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  applications: { ux: {}, api: { DialogV2: { wait: async () => form } } } },
+    objectsEqual: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    expandObject: o => o },
+  applications: { ux: {}, api: { DialogV2: { wait: async () => (typeof form === "function" ? form() : form) } } } },
   ui: { notifications: { info() {}, warn() {}, error: m => assert.fail(m) } },
   ChatMessage: { implementation: { create: async () => {} } },
   fetch: async url => ({ ok: true, text: async () => read(url.replace(`modules/${ID}/`, "")) }),
@@ -29,7 +30,7 @@ Object.assign(globalThis, {
 });
 Math.clamp ??= (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 await import("../scripts/main.mjs");
-const { caelTravel, factionTurn, apotheonMemory, promptMemoryState, checkMemoryOrder } = modules.get(ID).api;
+const { caelTravel, promptCaelControl, factionTurn, apotheonMemory, promptMemoryState, checkMemoryOrder } = modules.get(ID).api;
 
 /* Cael Morrow: chi si perde segue un altro percorso sommerso, oppure gira in tondo per un'ora. */
 for ( const [node, to, outcome, dest, hours] of [["M9", "P5", "success", "P5", 1], ["M9", "P5", "fail", "M11", 1],
@@ -38,6 +39,29 @@ for ( const [node, to, outcome, dest, hours] of [["M9", "P5", "success", "P5", 1
   await caelTravel({ to, outcome });
   const { party } = store.caelMorrow;
   assert.deepEqual([party.node, party.hours, party.visited], [dest, 5 + hours, [...new Set([node, dest])]], `${node} → ${to}, ${outcome}`);
+}
+
+/* «Fazioni e allerta» non è modale: salvare applica solo ciò che il GM ha cambiato, non annulla un viaggio fatto nel frattempo. */
+{
+  const map = JSON.parse(read("journal/cael-morrow.json"));
+  const key = p => `${p.a}|${p.b}`;
+  const hidden = map.paths.find(p => p.hidden);
+  const shown = { partyNode: "M9", partyHours: 5, alert: "0", found: {},
+    control: Object.fromEntries(map.nodes.map(n => [n.id, n.control])),
+    known: Object.fromEntries(map.nodes.map(n => [n.id, Object.fromEntries(n.known.map(k => [k, true]))])),
+    path: Object.fromEntries(map.paths.map(p => [key(p), p.type])) };
+  const save = async (changes, meanwhile = async () => {}) => {
+    store.caelMorrow = { party: { node: "M9", hours: 5, visited: ["M9"] } };
+    form = async () => { await meanwhile(); return { action: "save", form: { ...shown, ...changes } }; };
+    await promptCaelControl();
+    return store.caelMorrow;
+  };
+  const travel = () => caelTravel({ to: "P5" });
+  const kept = await save({ alert: "2" }, travel);
+  assert.deepEqual([kept.alert, kept.party.node, kept.party.hours, kept.party.visited, kept.nodes, kept.paths], [2, "P5", 6, ["M9", "P5"], {}, {}]);
+  const moved = await save({ partyNode: "M1", control: { ...shown.control, M9: "" }, found: { [key(hidden)]: true } }, travel);
+  assert.deepEqual([moved.party.node, moved.party.hours, moved.party.discovered], ["M1", 6, [key(hidden)]]);
+  assert.equal(moved.nodes.M9?.control ?? map.nodes.find(n => n.id === "M9").control, "");
 }
 
 /* Fazioni: uno spicchio per turno; gli orologi pieni e quelli dell'altro luogo restano fermi. */

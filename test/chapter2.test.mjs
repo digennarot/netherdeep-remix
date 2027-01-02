@@ -1,51 +1,19 @@
 // Self-check della preparazione del capitolo 2 senza Foundry: node test/chapter2.test.mjs
 import assert from "node:assert/strict";
+import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
-const ID = "netherdeep-remix";
-const modules = new Map([[ID, {}]]);
-let next = 0;
-const list = items => Object.defineProperties(items, {
-  get: { value: id => items.find(d => d.id === id) }, size: { get: () => items.length }, contents: { get: () => [...items] }
-});
-const doc = d => ({ id: `n${next++}`, flags: {}, ...d, getFlag(_, k) { return this.flags[ID]?.[k]; },
-  async setFlag(_, k, v) { (this.flags[ID] ??= {})[k] = v; } });
-const lists = { Note: "notes", Token: "tokens", Region: "regions", RegionBehavior: "behaviors", Level: "levels" };
-const parent = d => doc({
-  async updateEmbeddedDocuments(type, all) { for ( const { _id, ...u } of all ) Object.assign(this[lists[type]].get(_id), u); },
-  async createEmbeddedDocuments(type, all) {
-    const made = all.map(x => type === "Region" ? parent({ ...x, uuid: `uuid-${x.flags[ID].link}`, behaviors: list([]) }) : doc(x));
-    this[lists[type]].push(...made);
-    return made;
-  },
-  async deleteEmbeddedDocuments(type, ids) { const all = this[lists[type]]; for ( const id of ids ) all.splice(all.findIndex(d => d.id === id), 1); },
-  async update(c) { const v = c[`flags.${ID}.variant`]; if ( v ) this.flags[ID].variant = v; },
-  ...d
-});
-const factory = all => ({ implementation: { create: async d => { const x = doc(d); all.push(x); return x; }, createDocuments: async ds => all.push(...ds.map(doc)) } });
-const folders = list([]), actors = list([]), items = list([]), playlists = list([]), journal = list([]);
-Object.assign(globalThis, {
-  game: { user: { isGM: true }, users: [], settings: { register() {} }, modules, folders, actors, items, playlists, journal },
-  foundry: { utils: { escapeHTML: s => s } },
-  CONST: { PLAYLIST_MODES: { DISABLED: -1 }, REGION_VISIBILITY: { GAMEMASTER: 1 }, TOKEN_DISPOSITIONS: { HOSTILE: -1 } },
-  ui: { notifications: { info() {}, warn: m => assert.fail(m) } },
-  fetch: async () => ({ ok: true }),
-  ChatMessage: { implementation: { create: async () => {} } },
-  Folder: factory(folders), Actor: factory(actors), Item: factory(items), Playlist: factory(playlists),
-  Hooks: { once: (name, fn) => { if ( name === "init" ) fn(); }, on() {}, off() {} }
-});
-await import("../scripts/main.mjs");
-const { prepareChapter2 } = modules.get(ID).api;
+const { prepareChapter2 } = api;
 
-const actor = (id, d = {}) => actors.push(doc({ id, type: "npc", async getTokenDocument(t) { return { toObject: () => ({ ...t, actorId: id }) }; }, ...d }));
 const BANDIT = "OTFjNjg1NzdjZTYx", VROCK = "NmE3MWMzYjEwZWE1", VETERAN = "MDJkZGMyZjc2MGU5", AYO = "NGZiNjRhZmJjODcy", DRAZAGORR = "uVNnMiZjgBPaUWEt";
-for ( const id of [BANDIT, VROCK, VETERAN, AYO] ) actor(id);
-for ( let i = 0; i < 3; i++ ) actor(`pg${i}`, { type: "character", hasPlayerOwner: true });
+for ( const id of [BANDIT, VROCK, VETERAN, AYO] ) actors.push(actor(id));
+for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", hasPlayerOwner: true }));
 const page = (id, file) => doc({ id, flags: { [ID]: { file } } });
 journal.push(doc({ flags: { [ID]: { journal: true } }, pages: [page("teoria", "13-strada-per-bazzoxan.html"), page("scheda", "50-scheda-dm-capitolo-2.html")] }));
 
 const map = (key, variants = [], d = {}) => parent({ flags: { [ID]: { map: key, variants: variants.map(name => ({ name, srcs: [] })), variant: variants[0] } },
   _source: { initialLevel: "L0" }, notes: list([doc({ pageId: "teoria" })]), tokens: list([]), regions: list([]), lights: list([]),
-  levels: list([{ id: "L0", elevation: { bottom: 0 } }]), ...d });
+  levels: list([{ id: "L0", elevation: { bottom: 0 } }]),
+  async update(c) { const v = c[`flags.${ID}.variant`]; if ( v ) this.flags[ID].variant = v; }, ...d });
 const station = map("cap2-emerald-loop", ["Giorno", "Notte"]);
 const roadside = map("cap2-ciglio-strada", ["Notte: la statua", "Giorno"]);
 const road = map("cap2-strada-lunga");

@@ -74,4 +74,33 @@ assert.ok(text("97-del-gm.html"));
 writes = 0;
 await syncJournals();
 assert.equal(writes, 0, "dopo la pulizia non scrive più niente");
+
+// Tabelle: una intatta prende il testo nuovo e tiene cartella e permessi; ritoccata o cancellata resta com'è.
+{
+  const { syncTables } = modules.get(ID).api;
+  const FILE = "tabelle-blocco5.json";
+  const source = JSON.parse(read(FILE));
+  const tables = new Map();
+  const table = d => doc({ ...structuredClone(d), async delete() { tables.delete(d._id); } });
+  // Nate con una versione vecchia del modulo: senza flag.
+  for ( const t of source.slice(0, 2) ) tables.set(t._id, table({ ...t, flags: { [ID]: {} }, folder: { id: "mia" }, ownership: { default: 2 }, sort: 7,
+    results: t.results.map((r, i) => ({ description: r, weight: 1, range: [i + 1, i + 1], flags: {} })) }));
+  let created = 0;
+  game.tables = tables;
+  globalThis.RollTable = { implementation: { create: async d => { created++; tables.set(d._id, table(d)); } } };
+  await syncTables();
+  assert.equal(created, 0);
+  writes = 0;
+  await syncTables();
+  assert.deepEqual([created, writes], [0, 0], "senza novità non scrive niente");
+  const [first, second] = source.map(t => t._id);
+  tables.get(second).results[0].description = "Ritoccata.";
+  for ( const t of source ) t.results[0] = "Nuovo.";
+  overrides[FILE] = JSON.stringify(source);
+  await syncTables();
+  const { results, folder, ownership, sort } = tables.get(first);
+  assert.deepEqual([results[0].description, folder, ownership, sort], ["Nuovo.", "mia", { default: 2 }, 7]);
+  assert.equal(tables.get(second).results[0].description, "Ritoccata.");
+  assert.deepEqual([created, tables.size], [1, 2], "una tabella cancellata non torna");
+}
 console.log("ok");

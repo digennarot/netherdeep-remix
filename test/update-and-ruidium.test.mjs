@@ -57,4 +57,21 @@ for ( const [dc, expected] of [[null, 20], [12, 12]] ) {
   assert.equal((await promptRuidium(actor)).ounces, 1);
   assert.equal(item.system.quantity, 12);
 }
+
+// Più pile (dnd5e non unisce i loot): contano tutte, e le once non usate tornano.
+{
+  const pile = (quantity, named) => ({ type: "loot", name: named ? "Ruidium grezzo" : "Cristallo", getFlag: () => !named, system: { quantity },
+    async update(c) { this.system.quantity = c["system.quantity"]; } });
+  const use = async (piles, mode, rolls) => {
+    form = { mode, spellLevel: 1, dc: 20 };
+    const result = await promptRuidium({ name: "PG", items: piles, effects: [], rollSavingThrow: async () => rolls.shift() });
+    return [result?.ounces ?? null, piles.map(p => p.system.quantity)];
+  };
+  const pass = [{ total: 25 }];
+  assert.deepEqual(await use([pile(0), pile(3)], "component", [pass]), [1, [0, 2]]);
+  assert.deepEqual(await use([pile(1), pile(2, true)], "quickened", [pass, pass]), [2, [0, 1]]);
+  assert.deepEqual(await use([pile(1), pile(1)], "heightened", []), [null, [1, 1]], "non bastano: non si tocca niente");
+  const [ounces, left] = await use([pile(2), pile(1)], "heightened", [pass, null]);
+  assert.deepEqual([ounces, left[0] + left[1]], [1, 2]);
+}
 console.log("ok");

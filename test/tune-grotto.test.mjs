@@ -83,10 +83,10 @@ rise.tokens.push({ id: "MjExN2ZlNzFjYTQx", hidden: true });
 await modules.get(ID).api.autoTuneScenes();
 assert.equal(rise.tokens.length, 3, "rimesso dal GM, resta");
 
-// Suncut Bazaar: cala i punti ferita del solo elefante indicato, se è ancora nascosto, una volta sola.
-for ( const [hidden, expected] of [[true, [69]], [false, []]] ) {
+// Suncut Bazaar: cala i punti ferita del solo elefante indicato, se è ancora nascosto e non è già più debole, una volta sola.
+for ( const [hidden, value, expected] of [[true, 133, [69]], [false, 133, []], [true, 40, []]] ) {
   const seen = [];
-  const elephant = id => ({ id, name: "Elefante", hidden, actor: { async update(c) { seen.push(c["system.attributes.hp.value"]); } } });
+  const elephant = id => ({ id, name: "Elefante", hidden, actor: { system: { attributes: { hp: { value } } }, async update(c) { seen.push(c["system.attributes.hp.value"]); } } });
   game.scenes = new Map([["ZTViOTQyMDY0YjA3", { ...rise, flags: {}, tokens: [elephant("MDU0ZGFlYjIzZDUz"), elephant("NGNkMzAxNDAyNDZj")] }]]);
   await modules.get(ID).api.autoTuneScenes();
   await modules.get(ID).api.autoTuneScenes();

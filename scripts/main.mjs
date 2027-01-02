@@ -42,11 +42,11 @@ function isCorrupted(actor) {
   return !!getCorruptionEffect(actor);
 }
 
-/** L'oggetto ruidium dell'attore: prima quello marcato dal modulo, poi un loot che si chiama «Ruidium…». */
-function getRuidiumItem(actor) {
-  return actor.items.find(i => i.getFlag(MODULE_ID, "ruidium"))
-    ?? actor.items.find(i => (i.type === "loot") && /^ruidium/i.test(i.name));
-}
+/** Le pile di ruidium dell'attore (dnd5e non unisce i loot trascinati due volte): gli oggetti marcati dal modulo e i loot che si chiamano «Ruidium…». */
+const ruidiumPiles = actor => actor.items.filter(i => i.getFlag(MODULE_ID, "ruidium") || ((i.type === "loot") && /^ruidium/i.test(i.name)));
+
+/** Le once di ruidium in tutte le pile. */
+const ruidiumOunces = actor => ruidiumPiles(actor).reduce((n, i) => n + i.system.quantity, 0);
 
 /** Testo libero (nomi scritti dal GM, nomi di attori) da inserire in HTML. */
 const esc = s => foundry.utils.escapeHTML(String(s));
@@ -154,13 +154,20 @@ async function useRuidium(actor, { mode = "component", spellLevel = 0, dc = DEFA
   const ounces = isComponent ? 1 : metamagicCost(mode, spellLevel);
   const label = isComponent ? "componente materiale (500 mo)" : METAMAGIC[mode].label;
 
-  const item = getRuidiumItem(actor);
-  const available = item?.system.quantity ?? 0;
+  const available = ruidiumOunces(actor);
   if ( available < ounces ) {
     ui.notifications.warn(`${actor.name} ha ${available} once di ruidium, ne servono ${ounces}.`);
     return null;
   }
-  await item.update({ "system.quantity": available - ounces });
+  let item; // l'ultima pila toccata: lì tornano le once non usate
+  let due = ounces;
+  for ( const pile of ruidiumPiles(actor) ) {
+    const taken = Math.min(pile.system.quantity, due);
+    if ( !taken ) continue;
+    await pile.update({ "system.quantity": pile.system.quantity - taken });
+    item = pile;
+    due -= taken;
+  }
 
   // Un tiro salvezza per ogni oncia: la regola base ne chiede uno, la metamagia uno per oncia.
   const results = [];
@@ -183,7 +190,7 @@ async function useRuidium(actor, { mode = "component", spellLevel = 0, dc = DEFA
   await ChatMessage.implementation.create({
     speaker: ChatMessage.implementation.getSpeaker({ actor }),
     content: `<h3>Ruidium: ${label}</h3>`
-      + `<p>Once consumate: <strong>${spent}</strong> (ne restano ${item.system.quantity}). CD ${dc}.</p>`
+      + `<p>Once consumate: <strong>${spent}</strong> (ne restano ${ruidiumOunces(actor)}). CD ${dc}.</p>`
       + (spent < ounces ? `<p><em>Tiro annullato: ${ounces - spent} once restituite.</em></p>` : "")
       + `<ul>${list}</ul>`
       + (failures ? `<p><strong>${failures}</strong> livelli di indebolimento.</p>` : "<p>Nessuna conseguenza.</p>")
@@ -199,7 +206,7 @@ async function promptRuidium(actor) {
       const text = typeof cost === "function" ? "once pari al livello dell'incantesimo" : `${cost} once`;
       return `<option value="${key}">${label}: ${text}</option>`;
     })).join("");
-  const available = getRuidiumItem(actor)?.system.quantity ?? 0;
+  const available = ruidiumOunces(actor);
 
   const data = await foundry.applications.api.DialogV2.input({
     window: { title: `Usare il ruidium: ${actor.name}` },
@@ -1921,14 +1928,17 @@ async function moduleFolder(type) {
  * Importa le tabelle di un file JSON con id fissi, così i link @UUID[RollTable.…] delle pagine funzionano.
  * Ogni risultato è un testo oppure { text, weight, modes }: il peso allarga l'intervallo sul dado,
  * modes (facoltativo) dice in quali modalità una macro può pescarlo.
+ * @param {(table: RollTable|undefined, synced: string) => boolean} [wanted]  Quali tabelle scrivere, dato l'originale nel mondo e
+ *   l'impronta del testo nuovo. Chi è già nel mondo tiene cartella, permessi e ordine.
+ * @returns {Promise<number>}  Quante ne ha scritte.
  */
-async function importTables(file) {
+async function importTables(file, wanted = () => true) {
+  let written = 0;
   const tables = JSON.parse(await fetchText(`journal/${file}`));
-  const folder = await moduleFolder("RollTable");
   for ( const { _id, name, formula, description, results } of tables ) {
     let next = 1;
     const data = {
-      _id, name, formula, description, folder: folder.id,
+      _id, name, formula, description, flags: {},
       img: "icons/sundries/gaming/dice-runed-brown.webp",
       results: results.map(r => {
         const { text, weight = 1, modes } = typeof r === "string" ? { text: r } : r;
@@ -1939,9 +1949,45 @@ async function importTables(file) {
     };
     const faces = Number(formula.match(/^1d(\d+)$/)?.[1]);
     if ( faces && (faces !== next - 1) ) console.warn(`${MODULE_ID} | ${name}: ${formula} ma i risultati coprono 1-${next - 1}`);
-    await game.tables.get(_id)?.delete();
+    const synced = tableHash(data);
+    data.flags[MODULE_ID] = { synced };
+    const old = game.tables.get(_id);
+    if ( !wanted(old, synced) ) continue;
+    Object.assign(data, old ? { folder: old.folder?.id ?? null, ownership: old.ownership, sort: old.sort }
+      : { folder: (await moduleFolder("RollTable")).id });
+    await old?.delete();
     await RollTable.implementation.create(data, { keepId: true });
+    written++;
   }
+  return written;
+}
+
+/** Impronta di una tabella: nome, dado, descrizione e risultati. Vale per i dati del modulo e per il documento nel mondo. */
+function tableHash({ name, formula, description, results }) {
+  const rows = [...results].sort((a, b) => a.range[0] - b.range[0])
+    .map(r => [r.description, r.weight, r.flags?.[MODULE_ID]?.modes ?? null]);
+  return textHash(JSON.stringify([name, formula, description, rows]));
+}
+
+/**
+ * All'avvio porta nel mondo le tabelle cambiate nel modulo, con la regola di syncJournals: solo se sono ancora come le ha
+ * scritte il modulo (flag synced). Quelle ritoccate a mano non si toccano, quelle cancellate non tornano.
+ */
+async function syncTables() {
+  let changed = 0;
+  for ( const { tables } of Object.values(JOURNALS) ) {
+    if ( !tables ) continue;
+    const same = []; // tabelle già uguali ma senza flag: nate prima che il modulo lo scrivesse
+    changed += await importTables(tables, (old, synced) => {
+      if ( !old ) return false;
+      const now = tableHash(old);
+      const known = old.getFlag(MODULE_ID, "synced");
+      if ( (now === synced) && (known !== synced) ) same.push([old, synced]);
+      return (now !== synced) && (now === known);
+    });
+    for ( const [table, synced] of same ) await table.setFlag(MODULE_ID, "synced", synced);
+  }
+  if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} tabelle casuali aggiornate.`);
 }
 
 /** I diari del modulo: [nome della pagina, file in journal/, livello di proprietà] e le tabelle da importare. */
@@ -2401,10 +2447,10 @@ async function activateEncounter(tokens, { reveal = true, addPCs = true, rollNPC
   const scene = canvas.scene;
   if ( !tokens.length ) return ui.notifications.warn("Nessun token da attivare.");
   const hidden = tokens.filter(t => t.hidden);
-  // Il combattimento in corso su questa scena; quelli vecchi o non attivi restano dove sono.
+  // Il combattimento in corso su questa scena, o senza scena come quelli creati dal tracker in v14; quelli vecchi o non attivi restano dove sono.
   // (game.combat no: è quello che il tracker mostra, anche se vecchio e non attivo)
   const [combat] = await Promise.all([
-    game.combats.find(c => c.active && (c.scene?.id === scene.id)) ?? Combat.implementation.create({ scene: scene.id, active: true }),
+    game.combats.find(c => c.active && (!c.scene || (c.scene.id === scene.id))) ?? Combat.implementation.create({ scene: scene.id, active: true }),
     (reveal && hidden.length) ? scene.updateEmbeddedDocuments("Token", hidden.map(t => ({ _id: t.id, hidden: false }))) : null
   ]);
   const fighting = new Set(combat.combatants.map(c => c.tokenId));
@@ -2743,7 +2789,8 @@ async function linkMapPassages() {
 }
 
 /**
- * Crea (o rifà) le scene di un capitolo dal catalogo preparato da mappack.py. Le scene bloccate si saltano.
+ * Crea (o rifà) le scene di un capitolo dal catalogo preparato da mappack.py. Le scene bloccate si saltano; se è bloccata
+ * quella che porta il segno del capitolo preparato non si rifà niente, perché la preparazione non potrebbe rimettere i pin.
  * @param {number} chapter
  */
 async function importMapScenes(chapter) {
@@ -2758,6 +2805,8 @@ async function importMapScenes(chapter) {
   const todo = scenes.filter(d => !locked.includes(d));
   const redo = todo.filter(d => existing.has(d.key)).length;
   const prepared = redo ? game.scenes.filter(s => s.getFlag(MODULE_ID, `chapter${chapter}`)) : [];
+  const blocked = prepared.find(s => s.getFlag(MODULE_ID, "locked"));
+  if ( blocked ) return ui.notifications.warn(`«${blocked.name}» è bloccata e il capitolo ${chapter} non si può preparare di nuovo: sbloccala, poi reimporta.`);
   const ok = await foundry.applications.api.DialogV2.confirm({
     window: { title: `Mappe del capitolo ${chapter}` },
     content: `<p>Creo <strong>${todo.length - redo}</strong> scene nuove${redo
@@ -3071,7 +3120,7 @@ async function autoTuneScenes() {
     const all = visible && !scene.tokens.some(t => t.actor?.hasPlayerOwner);
     const untouched = scene.tokens.filter(t => all || t.hidden);
     const extras = untouched.filter(t => remove.includes(t.id));
-    const weakened = untouched.filter(t => t.actor && (t.id in hp));
+    const weakened = untouched.filter(t => t.actor?.system.attributes.hp.value > hp[t.id]); // chi è già più debole resta com'è
     const notes = [
       ...extras.map(t => `${esc(t.name)}: tolto dalla scena. Per rimetterlo, trascina di nuovo l'attore.`),
       ...weakened.map(t => `${esc(t.name)}: parte da ${hp[t.id]} punti ferita.`)
@@ -4555,7 +4604,7 @@ Hooks.once("init", () => {
     factionTurn, promptFactionTurn, promptFactionClocks, apotheonMemory, promptApotheonMemory, checkMemoryOrder,
     promptMemoryState, promptRivalsFinale, promptNetherdeepEpilogue, promptActivateEncounter, createCaelScene,
     lockScene, importMapScenes, promptImportMapScenes, promptMapVariant, importHomebrewActors, tuneGrotto,
-    promptTuneGrotto, syncJournals, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1,
+    promptTuneGrotto, syncJournals, syncTables, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1,
     prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7
   };
 });
@@ -4573,7 +4622,7 @@ Hooks.once("ready", async () => {
   // Taratura e capitoli si fanno una volta sola e dipendono da quanti sono i personaggi: senza nessuno si aspetta.
   const party = partySize();
   if ( !party ) ui.notifications.info("Remix Netherdeep: assegna i personaggi ai giocatori e ricarica, poi preparo scene e capitoli.");
-  for ( const step of [syncJournals, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS] : [])] ) {
+  for ( const step of [syncJournals, syncTables, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS] : [])] ) {
     try {
       await step();
     } catch(err) {

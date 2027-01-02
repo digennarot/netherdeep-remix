@@ -1,28 +1,8 @@
 // Self-check della preparazione del capitolo 1 senza Foundry: node test/chapter1.test.mjs
 import assert from "node:assert/strict";
+import { ID, api, doc, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
-const ID = "netherdeep-remix";
-const modules = new Map([[ID, {}]]);
-let next = 0;
-const doc = d => ({ id: `n${next++}`, flags: {}, ...d, getFlag(_, k) { return this.flags[ID]?.[k]; },
-  async setFlag(_, k, v) { (this.flags[ID] ??= {})[k] = v; }, toObject() { return structuredClone({ name: this.name, flags: this.flags, prototypeToken: {} }); } });
-const factory = list => ({ implementation: {
-  create: async d => { const x = doc(d); list.push(x); return x; },
-  createDocuments: async ds => list.push(...ds.map(doc))
-} });
-const world = list => Object.assign(list, { get: id => list.find(d => d.id === id) });
-const folders = world([]), actors = world([]), items = world([]), playlists = world([]), journal = world([]);
-Object.assign(globalThis, {
-  game: { user: { isGM: true }, users: [], settings: { register() {} }, modules, folders, actors, items, playlists, journal },
-  foundry: { utils: { escapeHTML: s => s } }, CONST: { PLAYLIST_MODES: { DISABLED: -1 } },
-  ui: { notifications: { warn: m => assert.fail(m) } },
-  fetch: async () => ({ ok: true }),
-  ChatMessage: { implementation: { create: async () => {} } },
-  Folder: factory(folders), Actor: factory(actors), Item: factory(items), Playlist: factory(playlists),
-  Hooks: { once: (name, fn) => { if ( name === "init" ) fn(); }, on() {}, off() {} }
-});
-await import("../scripts/main.mjs");
-const { prepareChapter1 } = modules.get(ID).api;
+const { prepareChapter1 } = api;
 
 const SHARK = "ODc4ODU5NDdlNTBh";
 const hp = [];

@@ -98,6 +98,19 @@ for ( const [saved, party, rivals, expected] of [["", "cobalt", "", "consortium"
   form = { radius: 8, reveal: true };
   await api.promptActivateEncounter();
   assert.deepEqual(revealed, ["terra"]);
+
+  // I rinforzi entrano nel combattimento in corso, anche senza scena (così lo crea il tracker in v14); non in quelli fermi o di altre scene.
+  const combat = (id, active, sceneId) => ({ id, active, scene: sceneId ? { id: sceneId } : null, combatants: [] });
+  let joined;
+  Combat.implementation.create = async () => combat("nuovo", true, "s");
+  TokenDocument.implementation.createCombatants = async (_, { combat: c }) => { joined = c.id; return []; };
+  for ( const [combats, expected] of [[[combat("fermo", false), combat("altrove", true, "x"), combat("tracker", true)], "tracker"],
+    [[combat("scena", true, "s")], "scena"], [[combat("fermo", false), combat("altrove", true, "x")], "nuovo"]] ) {
+    game.combats = combats;
+    await api.promptActivateEncounter();
+    assert.equal(joined, expected);
+  }
+  game.combats = [];
 }
 
 /* Mostri homebrew: rifarli chiede conferma; con un no la scheda resta com'è. */

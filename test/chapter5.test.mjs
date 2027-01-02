@@ -1,46 +1,8 @@
 // Self-check della preparazione del capitolo 5 senza Foundry: node test/chapter5.test.mjs
 import assert from "node:assert/strict";
+import { ID, api, hooks, lists, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
-const ID = "netherdeep-remix";
-const modules = new Map([[ID, {}]]);
-let next = 0;
-const list = items => Object.defineProperties(items, {
-  get: { value: id => items.find(d => d.id === id) }, size: { get: () => items.length }, contents: { get: () => [...items] }
-});
-const doc = d => ({ id: `n${next++}`, flags: {}, ...d, toObject() { return { ...this }; }, getFlag(_, k) { return this.flags[ID]?.[k]; },
-  async setFlag(_, k, v) { (this.flags[ID] ??= {})[k] = v; } });
-const lists = { Note: "notes", Token: "tokens", Region: "regions", RegionBehavior: "behaviors", Wall: "walls" };
-const parent = d => doc({
-  async updateEmbeddedDocuments(type, all) { for ( const { _id, ...u } of all ) Object.assign(this[lists[type]].get(_id), u); },
-  async createEmbeddedDocuments(type, all) {
-    const made = all.map(x => type === "Region" ? parent({ ...x, uuid: x.flags[ID].link, behaviors: list([]) }) : doc(x));
-    this[lists[type]].push(...made);
-    return made;
-  },
-  async deleteEmbeddedDocuments(type, ids) { const all = this[lists[type]]; for ( const id of ids ) all.splice(all.findIndex(d => d.id === id), 1); },
-  async update({ folder }) { this.folder = { id: folder, name: "spostata" }; },
-  ...d
-});
-const factory = all => ({ implementation: {
-  create: async d => { const x = doc(d); all.push(x); return x; }, createDocuments: async ds => all.push(...ds.map(d => all === actors ? actor(null, d) : doc(d)))
-} });
-const actor = (id, d = {}) => doc({ type: "npc", ...d, ...(id && { id }),
-  async getTokenDocument(t) { return { toObject: () => ({ ...t, actorId: this.id }) }; } });
-const folders = list([]), actors = list([]), items = list([]), playlists = list([]), journal = list([]);
-Object.assign(globalThis, {
-  game: { user: { isGM: true }, users: [], settings: { register() {} }, modules, folders, actors, items, playlists, journal },
-  foundry: { utils: { escapeHTML: s => s } },
-  CONST: { PLAYLIST_MODES: { DISABLED: -1 }, REGION_VISIBILITY: { GAMEMASTER: 1 }, TOKEN_DISPOSITIONS: { HOSTILE: -1 } },
-  ui: { notifications: { info() {}, warn: m => assert.fail(m) } },
-  fetch: async () => ({ ok: true }),
-  ChatMessage: { implementation: { create: async () => {} } },
-  Folder: factory(folders), Actor: factory(actors), Item: factory(items), Playlist: factory(playlists),
-  Hooks: { once: (name, fn) => { if ( name === "init" ) fn(); }, on() {}, off() {} }
-});
-let ready;
-Hooks.once = (name, fn) => { if ( name === "init" ) fn(); else ready = fn; };
-await import("../scripts/main.mjs");
-const { prepareChapter5, importMapScenes } = modules.get(ID).api;
+const { prepareChapter5, importMapScenes } = api;
 
 const MAW = "MTRjMWRjOTk5OWM0", EMBRACE = "MWI4NjkyNGUxMjU2", CRESCENT = "KVf8BF30Pdz0BnGP", INSIGHT = "ZDc5MWQ1OTU3YzA0", ABOLETH = "Y2E5NmNlM2I5ZDIw";
 for ( const id of [MAW, EMBRACE, CRESCENT, INSIGHT, ABOLETH] ) actors.push(actor(id));
@@ -67,10 +29,10 @@ const { error } = console;
 console.error = () => {};
 Object.assign(ui.notifications, { error() {} });
 game.users.activeGM = game.user;
-await ready();
+await hooks.ready();
 assert.deepEqual([city.flags[ID].chapter5, city.tokens.length], [undefined, 0]);
 addParty();
-await ready();
+await hooks.ready();
 console.error = error;
 assert.equal(city.flags[ID].chapter5, true);
 const of = id => city.tokens.filter(t => t.actorId === id);
@@ -121,6 +83,15 @@ assert.equal(city.tokens.length, 0);
   assert.equal(at("M9 · Arco del tempio").length, 2, "le porte tornano dopo un reimport");
   assert.equal(city.flags[ID].chapter5, true);
   assert.equal(city.walls.length, 9);
+
+  // Mappa principale bloccata: il reimport si ferma prima di togliere pin e segno del capitolo alle altre scene.
+  const other = parent({ flags: { [ID]: { map: "cap5-altra" } }, notes: list([doc({ flags: { [ID]: { map: true } } })]) });
+  game.scenes.push(other);
+  catalog.scenes.push({ ...catalog.scenes[0], key: "cap5-altra" });
+  city.flags[ID].locked = true;
+  assert.equal(await importMapScenes(5), undefined);
+  assert.deepEqual([city.flags[ID].chapter5, other.notes.length], [true, 1]);
+  game.scenes.pop();
   city.tokens.length = 0;
 }
 city.flags[ID] = { map: "cap5-cael", locked: true };

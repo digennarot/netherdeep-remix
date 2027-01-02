@@ -1,44 +1,8 @@
 // Self-check della preparazione del capitolo 6 senza Foundry: node test/chapter6.test.mjs
 import assert from "node:assert/strict";
+import { ID, api, list, doc, parent, actor, actors, items, playlists, journal } from "./foundry-mock.mjs";
 
-const ID = "netherdeep-remix";
-const modules = new Map([[ID, {}]]);
-let next = 0;
-const list = items => Object.defineProperties(items, {
-  get: { value: id => items.find(d => d.id === id) }, size: { get: () => items.length }, contents: { get: () => [...items] }
-});
-const doc = d => ({ id: `n${next++}`, flags: {}, ...d, toObject() { return { ...this }; }, getFlag(_, k) { return this.flags[ID]?.[k]; },
-  async setFlag(_, k, v) { (this.flags[ID] ??= {})[k] = v; } });
-const lists = { Note: "notes", Token: "tokens", Region: "regions", RegionBehavior: "behaviors", Wall: "walls", Tile: "tiles" };
-const parent = d => doc({
-  async updateEmbeddedDocuments(type, all) { for ( const { _id, ...u } of all ) Object.assign(this[lists[type]].get(_id), u); },
-  async createEmbeddedDocuments(type, all) {
-    const made = all.map(x => type === "Region" ? parent({ ...x, uuid: x.flags[ID].link, behaviors: list([]) }) : doc(x));
-    this[lists[type]].push(...made);
-    return made;
-  },
-  async deleteEmbeddedDocuments(type, ids) { const all = this[lists[type]]; for ( const id of ids ) all.splice(all.findIndex(d => d.id === id), 1); },
-  async update({ folder }) { this.folder = { id: folder, name: "spostata" }; },
-  ...d
-});
-const factory = all => ({ implementation: {
-  create: async d => { const x = doc(d); all.push(x); return x; }, createDocuments: async ds => all.push(...ds.map(({ id, ...d }) => all === actors ? actor(null, d) : doc(d)))
-} });
-const actor = (id, d = {}) => doc({ type: "npc", ...d, ...(id && { id }),
-  async getTokenDocument(t) { return { toObject: () => ({ ...t, actorId: this.id }) }; } });
-const folders = list([]), actors = list([]), items = list([]), playlists = list([]), journal = list([]);
-Object.assign(globalThis, {
-  game: { user: { isGM: true }, users: [], settings: { register() {} }, modules, folders, actors, items, playlists, journal },
-  foundry: { utils: { escapeHTML: s => s } },
-  CONST: { PLAYLIST_MODES: { DISABLED: -1 }, REGION_VISIBILITY: { GAMEMASTER: 1 }, TOKEN_DISPOSITIONS: { HOSTILE: -1 } },
-  ui: { notifications: { info() {}, warn: m => assert.fail(m) } },
-  fetch: async () => ({ ok: true }),
-  ChatMessage: { implementation: { create: async () => {} } },
-  Folder: factory(folders), Actor: factory(actors), Item: factory(items), Playlist: factory(playlists),
-  Hooks: { once: (name, fn) => { if ( name === "init" ) fn(); }, on() {}, off() {} }
-});
-await import("../scripts/main.mjs");
-const { prepareChapter6 } = modules.get(ID).api;
+const { prepareChapter6 } = api;
 
 const MAW = "MTRjMWRjOTk5OWM0", EMBRACE = "MWI4NjkyNGUxMjU2", SCHOLAR = "YjY4ZGM2ZDlhZGZj", COMMONER = "YzNmMzdhZmM3NzZj", SPECTRE = "MmJjODc1NzBkOGY3";
 for ( const id of [MAW, EMBRACE, SCHOLAR, COMMONER, SPECTRE] ) actors.push(actor(id));
