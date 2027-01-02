@@ -1838,6 +1838,8 @@ async function netherdeepEpilogue({ outcome, attitude, dead }) {
     else if ( rivalFaction !== party ) factions += factionLine(rivalFaction, "fazione dei rivali");
   }
   if ( !factions ) factions = "<p>Nessuna fazione registrata: aggiornala con «Fazioni: orologi e contese».</p>";
+  // Nessuno può farne parte, ma reagiscono a ogni finale.
+  factions += `<p><strong>${CLOCK_OWNERS.sentinels[0]}:</strong> ${data.sentinels[outcome]}</p>`;
   await whisperGM(`<h3>Epilogo: ${name}</h3>
     <p><em>Nel libro è ${book}. ${ruidium ? "Il ruidium resta nel mondo." : "Tutto il ruidium smette di esistere."}</em></p>
     ${rivals}${factions}`);
@@ -4379,7 +4381,8 @@ function chapter7Tokens() {
     [ayo, 2790, 3060, 1, neutral],
     [dermot, 2880, 3150, 1, neutral],
     [galsariad, 3330, 3060, 1, neutral],
-    [maggie, 3420, 3150, 2, neutral]
+    [maggie, 3420, 3150, 2, neutral],
+    [RIVALS.irvan.actor, 2700, 3150, 1, neutral]
   ];
 }
 

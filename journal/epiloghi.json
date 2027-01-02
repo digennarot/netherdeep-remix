@@ -21,6 +21,11 @@
       "redeemed": { "mission": "riuscita", "text": "Missione compiuta, nel modo migliore. Jamil paga e chiede ai personaggi di dettare la storia di Alyxian agli archivisti, dalla nascita alla lancia di Gruumsh. Al Cobalt Soul resta un posto di fiducia per ciascuno di loro." }
     }
   },
+  "sentinels": {
+    "killed": "La prigione è vuota e non c'è più niente da sigillare. I Sentinels tacciono, cancellano le ultime tracce e si sciolgono senza un annuncio. La voce dissidente lascia ai personaggi un foglio con una riga sola: il nome di Alyxian, perché qualcuno lo scriva.",
+    "unleashed": "Avevano ragione, e lo ripetono a chiunque li ascolti: la città gli dà retta per la prima volta. Accusano i personaggi, ma conoscono sigilli e cunicoli meglio di tutti. La voce dissidente propone una tregua.",
+    "redeemed": "Quello che temevano di più cammina al sole e saluta i passanti. I Sentinels si spaccano: qualcuno lascia, qualcuno giura di tenerlo d'occhio. La voce dissidente si presenta a volto scoperto e chiede ad Alyxian che cosa vuole che si ricordi."
+  },
   "rivals": {
     "friendly": {
       "killed": "Aiutano i personaggi a uscire dal Netherdeep. Qualche tempo dopo li invitano in una taverna di Ank'Harel a ricordare insieme, poi provano a lasciarsi tutto alle spalle.",

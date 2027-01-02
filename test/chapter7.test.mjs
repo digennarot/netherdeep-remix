@@ -40,8 +40,8 @@ Object.assign(globalThis, {
 await import("../scripts/main.mjs");
 const { prepareChapter7 } = modules.get(ID).api;
 
-const TORMENTED = "ZmUxNGM0MGRmMzc0", DISPOSSESSED = "ZTllOTIzZDI5ZDVk", ABSOLVED = "NjU0NDVkMzczNmFh", AYO = "YTEwODQxNmU1YzM1";
-for ( const id of [TORMENTED, DISPOSSESSED, ABSOLVED, AYO] ) actors.push(actor(id));
+const TORMENTED = "ZmUxNGM0MGRmMzc0", DISPOSSESSED = "ZTllOTIzZDI5ZDVk", ABSOLVED = "NjU0NDVkMzczNmFh", AYO = "YTEwODQxNmU1YzM1", IRVAN = "ODkwNmQxOWIxNjAw";
+for ( const id of [TORMENTED, DISPOSSESSED, ABSOLVED, AYO, IRVAN] ) actors.push(actor(id));
 for ( let i = 0; i < 3; i++ ) actors.push(actor(`pg${i}`, { type: "character", hasPlayerOwner: true }));
 const book = doc({ flags: { [ID]: { journal: true } } });
 book.pages = [doc({ id: "scheda", parent: book, name: "Scheda", flags: { [ID]: { file: "55-scheda-dm-capitolo-7.html" } } })];
@@ -55,7 +55,7 @@ game.scenes = list([heart, classic]);
 await prepareChapter7();
 const token = (scene, id) => scene.tokens.find(t => t.actorId === id);
 const start = t => t.delta?.system.attributes.hp.value;
-assert.ok(heart.tokens.length === 4 && heart.tokens.every(t => t.hidden));
+assert.ok(heart.tokens.length === 5 && heart.tokens.every(t => t.hidden));
 assert.deepEqual([start(token(heart, TORMENTED)), token(heart, TORMENTED).actorLink, start(token(heart, ABSOLVED))], [120, false, undefined], "taratura per tre, solo sul token");
 assert.deepEqual(classic.tokens.map(t => t.disposition), [-1, 0, 0], "l'Assolto e i rivali non sono nemici");
 assert.equal(heart.notes.at(-1).pageId, "scheda");
@@ -76,4 +76,19 @@ const four = map();
 game.scenes = list([four]);
 await prepareChapter7();
 assert.equal(token(four, TORMENTED).delta, undefined);
+// L'epilogo cita i Sentinels in ogni finale, anche senza fazioni registrate.
+const { readFile } = await import("node:fs/promises");
+globalThis.fetch = async () => ({ ok: true, text: () => readFile(new URL("../journal/epiloghi.json", import.meta.url), "utf8") });
+Math.clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+const store = {};
+Object.assign(foundry.utils, { deepClone: structuredClone, objectsEqual: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+Object.assign(game.settings, { get: (_, k) => store[k] ?? {}, set: async (_, k, v) => (store[k] = v) });
+ChatMessage.getWhisperRecipients = ChatMessage.implementation.getWhisperRecipients = () => [];
+let chat;
+ChatMessage.implementation.create = async m => { chat = m.content; };
+for ( const outcome of ["killed", "unleashed", "redeemed"] ) {
+  foundry.applications = { api: { DialogV2: { input: async () => ({ outcome, attitude: "friendly" }) } } };
+  await modules.get(ID).api.promptNetherdeepEpilogue();
+  assert.match(chat, /<strong>Sentinels of Memory:<\/strong> [^<]{40,}<\/p>/, outcome);
+}
 console.log("ok");
