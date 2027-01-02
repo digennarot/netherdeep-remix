@@ -1955,8 +1955,15 @@ async function importTables(file, wanted = () => true) {
     if ( !wanted(old, synced) ) continue;
     Object.assign(data, old ? { folder: old.folder?.id ?? null, ownership: old.ownership, sort: old.sort }
       : { folder: (await moduleFolder("RollTable")).id });
+    const backup = old?.toObject();
     await old?.delete();
-    await RollTable.implementation.create(data, { keepId: true });
+    try {
+      await RollTable.implementation.create(data, { keepId: true });
+    } catch(err) {
+      // La vecchia torna al suo posto: all'avvio syncTables non ricrea le tabelle che mancano.
+      if ( backup ) await RollTable.implementation.create(backup, { keepId: true });
+      throw err;
+    }
     written++;
   }
   return written;
@@ -1969,13 +1976,24 @@ function tableHash({ name, formula, description, results }) {
   return textHash(JSON.stringify([name, formula, description, rows]));
 }
 
+/** Dice al GM, in privato, che cosa è rimasto al testo vecchio perché non è più come l'aveva scritto il modulo, e come rimediare. */
+async function whisperStale(what, names) {
+  if ( names.length ) await whisperGM(`<h3>Remix Netherdeep: ${what} non aggiornate</h3>
+    <p>Il modulo ha un testo nuovo, ma queste non sono più come le aveva scritte lui (di solito perché le hai ritoccate a mano) e restano come sono:</p>
+    <ul>${names.map(n => `<li>${esc(n)}</li>`).join("")}</ul>
+    <p>Per riprendere il testo del modulo lancia «Remix: crea un diario» e scegli il diario tra parentesi: le sue pagine e le sue tabelle tornano
+    alla versione del modulo, e le modifiche fatte a mano si perdono. Le pagine aggiunte da te restano.</p>`);
+}
+
 /**
  * All'avvio porta nel mondo le tabelle cambiate nel modulo, con la regola di syncJournals: solo se sono ancora come le ha
- * scritte il modulo (flag synced). Quelle ritoccate a mano non si toccano, quelle cancellate non tornano.
+ * scritte il modulo (flag synced). Quelle ritoccate a mano non si toccano (se il modulo ne ha una versione nuova il GM riceve
+ * un avviso, una volta per versione), quelle cancellate non tornano.
  */
 async function syncTables() {
   let changed = 0;
-  for ( const { tables } of Object.values(JOURNALS) ) {
+  const stale = [];
+  for ( const [name, { tables }] of Object.entries(JOURNALS) ) {
     if ( !tables ) continue;
     const same = []; // tabelle già uguali ma senza flag: nate prima che il modulo lo scrivesse
     changed += await importTables(tables, (old, synced) => {
@@ -1983,11 +2001,14 @@ async function syncTables() {
       const now = tableHash(old);
       const known = old.getFlag(MODULE_ID, "synced");
       if ( (now === synced) && (known !== synced) ) same.push([old, synced]);
+      if ( ![synced, known].includes(now) && (known !== synced) && (old.getFlag(MODULE_ID, "skipped") !== synced) ) stale.push([old, synced, name]);
       return (now !== synced) && (now === known);
     });
     for ( const [table, synced] of same ) await table.setFlag(MODULE_ID, "synced", synced);
   }
   if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} tabelle casuali aggiornate.`);
+  for ( const [table, synced] of stale ) await table.setFlag(MODULE_ID, "skipped", synced);
+  await whisperStale("tabelle casuali", stale.map(([table, , name]) => `${table.name} (${name})`));
 }
 
 /** I diari del modulo: [nome della pagina, file in journal/, livello di proprietà] e le tabelle da importare. */
@@ -2096,10 +2117,12 @@ const pageData = ([name, file, level], content, sort) => ({
  * All'avvio porta nei diari già creati i testi nuovi del modulo e le pagine che mancano. Una pagina si aggiorna solo
  * se il suo testo è ancora quello scritto dal modulo (flag synced): quelle ritoccate a mano non si toccano, e una
  * pagina cancellata dal GM non torna (flag files del diario). Le pagine che il modulo non usa più se ne vanno, se
- * nessuno le ha ritoccate. Nome, permessi e ordine restano quelli del mondo.
+ * nessuno le ha ritoccate. Nome, permessi e ordine restano quelli del mondo. Se una pagina ritoccata a mano resta indietro
+ * rispetto a un testo nuovo del modulo, il GM riceve un avviso, una volta per testo (flag skipped).
  */
 async function syncJournals() {
   let changed = 0;
+  const skipped = [];
   for ( const [name, { pages }] of Object.entries(JOURNALS) ) {
     const entry = moduleJournal(name);
     if ( !entry ) continue;
@@ -2131,6 +2154,10 @@ async function syncJournals() {
         updates.push({ _id: page.id, "text.content": content, ...flags });
         changed++;
       }
+      else if ( (synced !== next) && (page.getFlag(MODULE_ID, "skipped") !== next) ) {
+        await page.setFlag(MODULE_ID, "skipped", next);
+        skipped.push(`${page.name} (${name})`);
+      }
     }
     if ( updates.length ) await entry.updateEmbeddedDocuments("JournalEntryPage", updates);
     if ( creates.length ) await entry.createEmbeddedDocuments("JournalEntryPage", creates);
@@ -2144,6 +2171,7 @@ async function syncJournals() {
     if ( retired.length || files.some(f => !known.includes(f)) ) await entry.setFlag(MODULE_ID, "files", files);
   }
   if ( changed ) ui.notifications.info(`Remix Netherdeep: ${changed} pagine di diario aggiornate o tolte.`);
+  await whisperStale("pagine di diario", skipped);
 }
 
 /**
@@ -3331,9 +3359,18 @@ async function createChapterContent(chapter, { npcs = [], items = [], sounds }) 
     })), { keepId: true });
   }
 
+  return createChapterPlaylist(chapter, sounds);
+}
+
+/**
+ * La playlist di un capitolo, se le tracce di Ember ci sono e la playlist non c'è già.
+ * @returns {Promise<boolean>}  Le tracce di Ember ci sono?
+ */
+async function createChapterPlaylist(chapter, sounds) {
+  const key = `chapter${chapter}`;
   const audio = (await fetch(`${EMBER_AUDIO}/${sounds[0][1]}`, { method: "HEAD" })).ok;
-  if ( audio && !game.playlists.some(made("playlist")) ) await Playlist.implementation.create({
-    _id: chapterId(chapter, "Audio", 0), name: `Cap${chapter}_REMIX`, mode: CONST.PLAYLIST_MODES.DISABLED, flags: flags("playlist"),
+  if ( audio && !game.playlists.some(p => p.getFlag(MODULE_ID, key) === "playlist") ) await Playlist.implementation.create({
+    _id: chapterId(chapter, "Audio", 0), name: `Cap${chapter}_REMIX`, mode: CONST.PLAYLIST_MODES.DISABLED, flags: { [MODULE_ID]: { [key]: "playlist" } },
     sounds: sounds.map(([name, file, volume], i) => ({ _id: chapterId(chapter, "Audio", i + 1), name, path: `${EMBER_AUDIO}/${file}`,
       volume, repeat: true, fade: 1500 }))
   }, { keepId: true });
@@ -4315,7 +4352,13 @@ const NETHERDEEP_WALLS = [
 ];
 
 /** Immagini accese che coprono un passaggio aperto (la galleria sopra N7-N8) o mostrano il portale di N9 prima del tempo. */
-const NETHERDEEP_HIDDEN_TILES = ["n10n17-01", "120ppi-44-53"];
+const NETHERDEEP_HIDDEN_TILES = ["n10n17-01", "120ppi-44-53", "120ppi-41-4."];   // l'ultima è il granello di N24a
+
+/** Nasconde le tile che svelano un segreto, una volta per tile (flag hiddenOnce): quando il GM ne mostra una, resta visibile. */
+async function hideNetherdeepTiles(scene) {
+  const tiles = scene.tiles.filter(t => !t.getFlag(MODULE_ID, "hiddenOnce") && NETHERDEEP_HIDDEN_TILES.some(n => t.texture.src?.includes(n)));
+  if ( tiles.length ) await scene.updateEmbeddedDocuments("Tile", tiles.map(t => ({ _id: t.id, hidden: true, flags: { [MODULE_ID]: { hiddenOnce: true } } })));
+}
 
 async function fixNetherdeepMap(scene) {
   const walls = scene.walls.filter(w => NETHERDEEP_OPENINGS.some(c => String(c) === String(w.c))).map(w => w.id);
@@ -4328,8 +4371,6 @@ async function fixNetherdeepMap(scene) {
   if ( missing.length ) await scene.createEmbeddedDocuments("Wall", missing.map(([name, data]) => ({
     ...data, levels: level ? [level] : [], flags: { [MODULE_ID]: { [MAP_FLAG]: true, chapter6: name } }
   })));
-  const tiles = scene.tiles.filter(t => !t.hidden && NETHERDEEP_HIDDEN_TILES.some(n => t.texture.src.includes(n)));
-  if ( tiles.length ) await scene.updateEmbeddedDocuments("Tile", tiles.map(t => ({ _id: t.id, hidden: true })));
   for ( const [link, name, ...ends] of NETHERDEEP_TUNNELS ) {
     const [a, b] = [await ensureRegion(scene, `chapter6-${link}-a`, name, [ends[0]], level ? [level] : []),
       await ensureRegion(scene, `chapter6-${link}-b`, name, [ends[1]], level ? [level] : [])];
@@ -4406,7 +4447,10 @@ const CHAPTER6_SOUNDS = [
 async function prepareChapter6() {
   const scenes = new Map(game.scenes.filter(s => s.getFlag(MODULE_ID, MAP_FLAG)).map(s => [s.getFlag(MODULE_ID, MAP_FLAG), s]));
   const nether = scenes.get("cap6-netherdeep");
-  if ( !nether || nether.getFlag(MODULE_ID, "chapter6") || nether.getFlag(MODULE_ID, "locked") ) return;
+  if ( !nether || nether.getFlag(MODULE_ID, "locked") ) return;
+  // Prima del controllo «capitolo già pronto»: vale anche per i mondi preparati quando l'elenco era più corto, e dopo un reimport.
+  await hideNetherdeepTiles(nether);
+  if ( nether.getFlag(MODULE_ID, "chapter6") ) return;
   const audio = await createChapterContent(6, { npcs: CHAPTER6_NPCS, items: CHAPTER6_ITEMS, sounds: CHAPTER6_SOUNDS });
   await fixNetherdeepMap(nether);
   const sheet = modulePage("54-scheda-dm-capitolo-6.html");
@@ -4509,6 +4553,22 @@ async function prepareChapter7() {
 }
 
 const PREPARE_CHAPTERS = [prepareChapter1, prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7];
+
+const CHAPTER_SOUNDS = [CHAPTER1_SOUNDS, CHAPTER2_SOUNDS, CHAPTER3_SOUNDS, CHAPTER4_SOUNDS, CHAPTER5_SOUNDS, CHAPTER6_SOUNDS, CHAPTER7_SOUNDS];
+
+/**
+ * Ember installato dopo la preparazione: la playlist di un capitolo già pronto nasce al primo avvio in cui le tracce ci sono.
+ * Una volta per capitolo (flag playlist sulla scena preparata): dopo, una playlist cancellata dal GM non torna.
+ */
+async function syncPlaylists() {
+  if ( !game.modules.get("ember") ) return;
+  for ( const [i, sounds] of CHAPTER_SOUNDS.entries() ) {
+    const scene = game.scenes.find(s => s.getFlag(MODULE_ID, `chapter${i + 1}`));
+    if ( !scene || scene.getFlag(MODULE_ID, "playlist") ) continue;
+    if ( !await createChapterPlaylist(i + 1, sounds) ) continue;
+    await scene.setFlag(MODULE_ID, "playlist", true);
+  }
+}
 
 /** I cinque rivali in tutte le fasce. */
 const RIVAL_ACTORS = ["NGZiNjRhZmJjODcy", "YTI0ZDg1Y2NjMmJi", "Zjk0NDUzZTE2YTE4", "ZWVlZjUzZjc1MjVi", GROTTO_IRVAN,
@@ -4728,7 +4788,7 @@ Hooks.once("init", () => {
     promptMemoryState, promptRivalsFinale, promptNetherdeepEpilogue, promptActivateEncounter, createCaelScene,
     lockScene, importMapScenes, promptImportMapScenes, promptMapVariant, importHomebrewActors, tuneGrotto,
     promptTuneGrotto, syncJournals, syncTables, organizeJournals, autoTuneGrotto, autoTuneScenes, prepareChapter1,
-    prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7, fixTokens, organizeActors
+    prepareChapter2, prepareChapter3, prepareChapter4, prepareChapter5, prepareChapter6, prepareChapter7, fixTokens, organizeActors, syncPlaylists
   };
 });
 
@@ -4745,7 +4805,7 @@ Hooks.once("ready", async () => {
   // Taratura e capitoli si fanno una volta sola e dipendono da quanti sono i personaggi: senza nessuno si aspetta.
   const party = partySize();
   if ( !party ) ui.notifications.info("Remix Netherdeep: assegna i personaggi ai giocatori e ricarica, poi preparo scene e capitoli.");
-  for ( const step of [syncJournals, syncTables, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS, organizeActors] : []), fixTokens] ) {
+  for ( const step of [syncJournals, syncTables, organizeJournals, ...(party ? [autoTuneGrotto, autoTuneScenes, ...PREPARE_CHAPTERS, syncPlaylists, organizeActors] : []), fixTokens] ) {
     try {
       await step();
     } catch(err) {

@@ -35,6 +35,22 @@ heart.tokens.length = 0;
 await prepareChapter7();
 assert.equal(heart.tokens.length, 0);
 
+// Ember installato dopo la preparazione: la playlist nasce al primo avvio in cui le tracce ci sono, e una cancellata non torna.
+playlists.length = 0;
+await api.syncPlaylists();
+assert.equal(playlists.length, 0, "senza Ember non prova nemmeno");
+game.modules.set("ember", {});
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => ({ ok: false });
+await api.syncPlaylists();
+assert.equal(playlists.length, 0, "Ember senza le tracce: riprova al prossimo avvio");
+globalThis.fetch = realFetch;
+await api.syncPlaylists();
+assert.deepEqual(playlists.map(p => p.name), ["Cap7_REMIX"]);
+playlists.length = 0;
+await api.syncPlaylists();
+assert.equal(playlists.length, 0, "una playlist cancellata non torna");
+
 // In quattro le forme hanno i punti ferita del libro.
 actors.push(actor("pg3", { type: "character", hasPlayerOwner: true }));
 const four = map();

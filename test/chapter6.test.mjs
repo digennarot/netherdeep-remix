@@ -21,7 +21,8 @@ const map = (key, d = {}) => parent({ flags: { [ID]: { map: key } }, grid: { siz
   levels: list([]), walls: list([]), tiles: list([]), notes: list([]), tokens: list([]), regions: list([]), ...d });
 const nether = map("cap6-netherdeep", {
   walls: list([wall([3305, 5140, 3165, 5193]), wall([4430, 3854, 4373, 3868], 2), wall([0, 0, 10, 10])]),
-  tiles: list([tile("overlay-120ppi-n10n17-01"), tile("overlay-80x110-120ppi-44-53"), tile("overlay-120ppi-n19n20-01"), tile("secretdoors-80x110-120ppi-44-66")])
+  tiles: list([tile("overlay-120ppi-n10n17-01"), tile("overlay-80x110-120ppi-44-53"), tile("overlay-120ppi-n19n20-01"), tile("secretdoors-80x110-120ppi-44-66"),
+    tile("overlay-80x110-120ppi-41-4")])
 });
 const exit = shapes => list([doc({ shapes, flags: { [ID]: { link: "cap6-ricordo-n2#Uscita dal ricordo" } } })]);
 const home = map("cap6-ricordo-n2", { regions: exit([{ x: 1680, y: 2160 }]) });
@@ -43,7 +44,7 @@ assert.equal(battle.tokens.length, 0, "ricordo bloccato: non si tocca");
 
 assert.deepEqual(nether.walls.map(w => [w.c, w.door]), [[[4436, 3862, 4373, 3868], 2], [[0, 0, 10, 10], 0],
   [[4396, 3675, 4385, 3798], 2], [[4385, 3798, 4373, 3868], undefined]], "la galleria sotto N7 non blocca più, N16a ha la sua porta");
-assert.deepEqual(nether.tiles.map(t => t.hidden), [true, true, false, false]);
+assert.deepEqual(nether.tiles.map(t => t.hidden), [true, true, false, false, true], "anche il granello di N24a");
 // Ogni galleria ha due bocche, e ognuna porta all'altra.
 assert.equal(nether.regions.length, 6);
 for ( const r of nether.regions ) {
@@ -65,6 +66,11 @@ assert.equal(home.regions[0].shapes[0].x, 0, "una regione già spostata dal GM r
 nether.tokens.length = 0;
 await prepareChapter6();
 assert.equal(nether.tokens.length, 0);
+// Le tile che svelano un segreto si nascondono una volta, anche a capitolo già pronto: mostrata dal GM resta visibile, reimportata torna nascosta.
+nether.tiles[4].hidden = false;
+nether.tiles.push(tile("overlay-80x110-120ppi-41-4"));
+await prepareChapter6();
+assert.deepEqual(nether.tiles.map(t => t.hidden), [true, true, false, false, false, true]);
 // La scheda linka PNG, oggetti e tracce che il modulo crea davvero, con lo stesso nome.
 const html = fs.readFileSync(new URL("../journal/54-scheda-dm-capitolo-6.html", import.meta.url), "utf8");
 const names = new Map([...actors, ...items, ...playlists[0].sounds].map(d => [d._id ?? d.id, d.name]));

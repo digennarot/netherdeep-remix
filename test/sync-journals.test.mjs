@@ -5,9 +5,11 @@ import fs from "node:fs";
 const ID = "netherdeep-remix";
 const modules = new Map([[ID, {}]]);
 const overrides = {};
+const chat = [];
 const read = file => overrides[file] ?? fs.readFileSync(new URL(`../journal/${file}`, import.meta.url), "utf8");
 Object.assign(globalThis, {
-  game: { user: { isGM: true }, settings: { register() {} }, modules, journal: [] },
+  game: { user: { isGM: true }, users: [{ isGM: true, id: "gm" }], settings: { register() {} }, modules, journal: [] },
+  ChatMessage: { implementation: { create: async d => { chat.push(d.content); } } },
   foundry: { utils: { escapeHTML: s => s } },
   CONST: { JOURNAL_ENTRY_PAGE_FORMATS: { HTML: 1 }, DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, OBSERVER: 2 }, SORT_INTEGER_DENSITY: 100000 },
   ui: { notifications: { info() {} } },
@@ -47,9 +49,11 @@ await syncJournals();
 assert.equal(entry.pages.length, 5, "la pagina nuova nasce da sola, quella senza flag file non si duplica");
 assert(text("15-indizi-verso-bazzoxan.html"));
 assert.equal(text("14-visione-apotheon.html"), "<p>Ritoccata a mano.</p>");
+assert.ok((chat.length === 1) && chat[0].includes("<li>14-visione-apotheon.html (Remix: blocco 4)</li>"), "il GM sa quale pagina è rimasta indietro");
 writes = 0;
 await syncJournals();
 assert.equal(writes, 0, "senza novità non scrive niente");
+assert.equal(chat.length, 1, "e non ripete l'avviso");
 
 for ( const f of ["13-strada-per-bazzoxan.html", "14-visione-apotheon.html", "16-quaderno-galsariad.html"] ) overrides[f] = "<p>Testo nuovo.</p>\n";
 entry.pages.find(p => p.flags[ID].file === "16-quaderno-galsariad.html").text.content += "<p>Nota del DM.</p>";
@@ -58,6 +62,8 @@ await syncJournals();
 assert.equal(text("13-strada-per-bazzoxan.html"), "<p>Testo nuovo.</p>", "il testo nuovo del modulo arriva");
 assert.equal(text("14-visione-apotheon.html"), "<p>Ritoccata a mano.</p>", "le modifiche a mano restano");
 assert.match(text("16-quaderno-galsariad.html"), /Nota del DM/, "anche quelle fatte dopo");
+assert.equal(chat.length, 2, "un testo nuovo: un avviso nuovo");
+assert.deepEqual(["13-strada", "14-visione", "16-quaderno"].map(f => chat[1].includes(f)), [false, true, true], "solo per le pagine ritoccate");
 assert.equal(text("50-scheda-dm-capitolo-2.html"), undefined, "una pagina cancellata non torna");
 
 // Due pagine ritirate dal modulo (qui hanno preso il posto di due file veri): resta solo quella ritoccata, e per sempre.
@@ -81,7 +87,7 @@ assert.equal(writes, 0, "dopo la pulizia non scrive più niente");
   const FILE = "tabelle-blocco5.json";
   const source = JSON.parse(read(FILE));
   const tables = new Map();
-  const table = d => doc({ ...structuredClone(d), async delete() { tables.delete(d._id); } });
+  const table = d => doc({ ...structuredClone(d), async delete() { tables.delete(d._id); }, toObject() { return JSON.parse(JSON.stringify(this)); } });
   // Nate con una versione vecchia del modulo: senza flag.
   for ( const t of source.slice(0, 2) ) tables.set(t._id, table({ ...t, flags: { [ID]: {} }, folder: { id: "mia" }, ownership: { default: 2 }, sort: 7,
     results: t.results.map((r, i) => ({ description: r, weight: 1, range: [i + 1, i + 1], flags: {} })) }));
@@ -102,5 +108,24 @@ assert.equal(writes, 0, "dopo la pulizia non scrive più niente");
   assert.deepEqual([results[0].description, folder, ownership, sort], ["Nuovo.", "mia", { default: 2 }, 7]);
   assert.equal(tables.get(second).results[0].description, "Ritoccata.");
   assert.deepEqual([created, tables.size], [1, 2], "una tabella cancellata non torna");
+  assert.ok(chat.at(-1).includes(`<li>${tables.get(second).name} (Remix: blocco 5)</li>`), "il GM sa quale tabella è rimasta indietro");
+  const warned = chat.length;
+  await syncTables();
+  assert.equal(chat.length, warned, "e non ripete l'avviso");
+
+  // La creazione fallisce (un dato non valido in un aggiornamento): la tabella vecchia torna al suo posto, e al giro dopo si aggiorna.
+  for ( const t of source ) t.results[0] = "Ancora più nuovo.";
+  overrides[FILE] = JSON.stringify(source);
+  const { create } = RollTable.implementation;
+  let failed = false;
+  RollTable.implementation.create = async d => {
+    if ( failed ) return create(d);
+    failed = true;
+    throw new Error("rifiutata");
+  };
+  await assert.rejects(syncTables(), /rifiutata/);
+  assert.deepEqual([tables.size, tables.get(first).results[0].description, tables.get(first).folder], [2, "Nuovo.", "mia"]);
+  await syncTables();
+  assert.equal(tables.get(first).results[0].description, "Ancora più nuovo.");
 }
 console.log("ok");
